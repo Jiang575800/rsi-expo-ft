@@ -17,7 +17,7 @@ from flax.training.train_state import TrainState
 import numpy as np
 
 from expo_ft.agents.alg.agent import AgentLearner, initialize_checkpoint_dir
-from expo_ft.agents.alg.batch_utils import prepare_critic_batch, prepare_actor_sampling_batch, extract_critic_fields, CRITIC_CAMERA_KEYS
+from expo_ft.agents.alg.batch_utils import prepare_critic_batch, prepare_actor_sampling_batch, extract_critic_fields, CRITIC_CAMERA_KEYS, read_task_id, task_features
 from expo_ft.networks.temperature import Temperature
 from expo_ft.data.dataset import DatasetDict
 from expo_ft.distributions import TanhNormal
@@ -213,6 +213,8 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
     _infer_cache: Optional[dict] = struct.field(pytree_node=False, default=None)
     critic_camera_keys: Tuple[str, ...] = struct.field(pytree_node=False, default=CRITIC_CAMERA_KEYS)
 
+    critic_task_count: int = struct.field(pytree_node=False, default=0)
+
     @classmethod
     def create(
         cls,
@@ -271,8 +273,13 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         actor_success_only: bool = False,
         use_full_augmentation: bool = True,
         critic_camera_keys: Tuple[str, ...] = CRITIC_CAMERA_KEYS,
+        critic_task_count: int = 0,
         **kwargs,
     ):
+        if type(critic_task_count) is not int or critic_task_count < 0:
+            raise ValueError("critic_task_count must be a nonnegative integer")
+        if critic_task_count and not include_state:
+            raise ValueError("Task-conditioned critic and editor require include_state=True")
         action_dim = action_space.shape[-1]
         state_dim = states.shape[-1]
         full_action_dim = replan_steps * action_dim
@@ -324,6 +331,8 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         critic_observations = jnp.ones((1, latent_dim_image))
         critic_actions = jnp.expand_dims(actions, axis = 0)
         critic_states = jnp.expand_dims(states, axis = 0)
+        if critic_task_count:
+            critic_states = jnp.concatenate((critic_states, jnp.zeros((1, critic_task_count))), axis=-1)
         critic_states_ext = critic_states
         print("critic actions shape: ", critic_actions.shape)
         print("critic states shape: ", critic_states.shape)
@@ -401,7 +410,8 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
 
         target_critic = TrainState.create(
             apply_fn=critic_def.apply,
-            params=critic_params,
+            # Orbax uses this template's per-leaf sharding when restoring on the training mesh.
+            params=critic.params,
             tx=optax.GradientTransformation(lambda _: None, lambda _: None),
         )
 
@@ -449,6 +459,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
 
             action_dim=action_dim,
             state_dim=state_dim,
+            critic_task_count=critic_task_count,
             full_action_dim=full_action_dim,
             action_horizon=action_horizon,
             replan_steps=replan_steps,
@@ -482,7 +493,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         """
         s = self.actor.infer_sharding
         return self.replace(_infer_cache={
-            "actor_train_state": jax.device_put(self.actor_train_state, s),
+            "actor_train_state": self.actor.inference_state(self.actor_train_state),
             "batch_encoder_params": jax.device_put(self.batch_encoder.params, s),
             "edit_actor_params": jax.device_put(self.edit_actor.params, s),
             "target_critic_params": jax.device_put(self.target_critic.params, s),
@@ -529,6 +540,10 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         _edit_actor_params = c.get("edit_actor_params") or jax.device_put(self.edit_actor.params, infer_sharding)
         _target_critic_params = c.get("target_critic_params") or jax.device_put(self.target_critic.params, infer_sharding)
 
+        if self.critic_task_count:
+            task_id = read_task_id(observations, self.critic_task_count)
+            observations = observations.copy()
+            del observations["rsi_task_id"]
         transformed_inputs = self.actor.process_raw_inputs(observations, self.action_dim, self.resize_size)
         transformed_inputs = extract_critic_fields(transformed_inputs, self.actor.model_config.action_dim, self.state_dim, self.critic_camera_keys)
 
@@ -552,8 +567,12 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
 
         critic_transformed_obs = transformed_inputs["critic_obs"]
         transformed_states = transformed_inputs["critic_states"]
+        if self.critic_task_count:
+            identity = jnp.asarray(task_features(task_id, self.critic_task_count))
+            identity = jnp.broadcast_to(identity, (transformed_states.shape[0], self.critic_task_count))
+            transformed_states = jnp.concatenate((transformed_states, identity), axis=-1)
         
-        if self.freeze_encoder:
+        if self.freeze_encoder or (self.critic_task_count and transformed_states.shape[0] == 1):
             critic_transformed_obs = critic_transformed_obs.repeat(self.N, axis=0)
             transformed_states = transformed_states.repeat(self.N, axis=0)
 
@@ -599,10 +618,10 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         return jnp.array(action), self.replace(rng=rng), sample_info
 
     def sample_batch_actions(self, batch):
-        critic_obs = jnp.squeeze(batch["next_observations"])
+        critic_obs = batch["next_observations"] if self.critic_task_count else jnp.squeeze(batch["next_observations"])
         critic_obs = jax.device_put(critic_obs)
         batch_size = critic_obs.shape[0]
-        states = jnp.squeeze(batch["next_states"])
+        states = batch["next_critic_states"] if self.critic_task_count else jnp.squeeze(batch["next_states"])
         states = jax.device_put(states, self.data_sharding)
         rng = self.rng
 
@@ -689,7 +708,8 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         }
 
         rng, _ = jax.random.split(rng, 2)
-        return jnp.array(best_actions.squeeze()), sample_info_extra, rng
+        selected_actions = best_actions if self.critic_task_count else best_actions.squeeze()
+        return jnp.array(selected_actions), sample_info_extra, rng
          
     def update_edit_actor(self, batch: DatasetDict) -> Tuple[AgentLearner, Dict[str, float]]:
         key, rng = jax.random.split(self.rng)
@@ -702,7 +722,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             
             # Apply sharding constraint to encoded observations
             observations = jax.lax.with_sharding_constraint(observations, self.data_sharding)
-            dist = self.edit_actor.apply_fn({"params": actor_params}, observations, actions=batch["actions"], training=True, p=batch['states'], rngs={"dropout": dropout_key},)
+            dist = self.edit_actor.apply_fn({"params": actor_params}, observations, actions=batch["actions"], training=True, p=batch['critic_states'], rngs={"dropout": dropout_key},)
             actions = dist.sample(seed=key)
 
             log_probs = dist.log_prob(actions)
@@ -731,7 +751,9 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
 
         return self.replace(edit_actor=edit_actor, rng=rng), actor_info
     
-    def update_actor(self, batch: DatasetDict) -> Tuple[AgentLearner, Dict[str, float]]:
+    def update_actor(
+        self, batch: DatasetDict, sub_actor_batch: DatasetDict = None, lambda_sub: float = 0.0
+    ) -> Tuple[AgentLearner, Dict[str, float]]:
         actor_batch = self.actor.prepare_batch_for_actor(batch)
         
         # Ensure actor_batch has correct sharding
@@ -745,7 +767,18 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         key, rng = jax.random.split(rng, 2)
         
         with _sharding.set_mesh(self.actor.mesh):
-            new_train_state, info = self.actor.train_step(key, self.actor_train_state, actor_batch)
+            if sub_actor_batch is None:
+                new_train_state, info = self.actor.train_step(key, self.actor_train_state, actor_batch)
+            else:
+                sub_actor_batch = sub_actor_batch.copy()
+                sub_actor_batch["image"] = self.data_augmentation_fn(
+                    jax.random.fold_in(key, 2), sub_actor_batch["image"]
+                )
+                sub_inputs = self.actor.prepare_batch_for_actor(sub_actor_batch)
+                sub_inputs = jax.tree_util.tree_map(ensure_sharding, sub_inputs)
+                new_train_state, info = self.actor.train_step_with_subtasks(
+                    key, self.actor_train_state, actor_batch, sub_inputs, lambda_sub
+                )
 
         new_train_state_params = self.actor.get_params(new_train_state)
         target_score_params = optax.incremental_update(
@@ -867,16 +900,33 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         return self.replace(critic=critic, target_critic=target_critic, batch_encoder=batch_encoder, rng=rng), info
 
 
-    def update(self, agent, batch: DatasetDict, utd_ratio: int, actor_batch: DatasetDict = None):
+    def update(
+        self, agent, batch: DatasetDict, utd_ratio: int, actor_batch: DatasetDict = None, *,
+        sub_actor_batch: DatasetDict = None, lambda_sub: float = 0.0,
+    ):
+        """Optionally supervise Pi05 on complete, normalized subtask action windows."""
+        if not np.isfinite(lambda_sub) or lambda_sub < 0:
+            raise ValueError("lambda_sub must be finite and nonnegative")
+        if lambda_sub == 0 or (sub_actor_batch is not None and sub_actor_batch["full_actions"].shape[0] == 0):
+            sub_actor_batch = None
+        if sub_actor_batch is not None:
+            actions = sub_actor_batch["full_actions"]
+            window_shape = (self.action_horizon, self.action_dim)
+            if actions.shape[1:] not in (window_shape, (self.action_horizon * self.action_dim,)):
+                raise ValueError(f"full_actions must contain complete ({self.action_horizon}, {self.action_dim}) windows")
+
         # Drop stale inference copies before JIT; rebuild after so rollouts use new weights.
         new_agent, info = self.replace(_infer_cache=None)._update_jit(
-            agent.replace(_infer_cache=None), batch, utd_ratio, actor_batch
+            agent.replace(_infer_cache=None), batch, utd_ratio, actor_batch, sub_actor_batch, lambda_sub
         )
         return new_agent.cache_infer_params(), info
 
 
     @partial(jax.jit, static_argnames="utd_ratio")
-    def _update_jit(self, agent, batch: DatasetDict, utd_ratio: int, actor_batch: DatasetDict = None):
+    def _update_jit(
+        self, agent, batch: DatasetDict, utd_ratio: int, actor_batch: DatasetDict = None,
+        sub_actor_batch: DatasetDict = None, lambda_sub: float = 0.0,
+    ):
         batch = batch.copy()
         rng, key1 = jax.random.split(agent.rng)
         rng, key2 = jax.random.split(rng)
@@ -927,9 +977,9 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             actor_batch["image"] = self.data_augmentation_fn(key, actor_batch["image"])
             new_agent = new_agent.replace(rng=rng)
             actor_batch = prepare_critic_batch(actor_batch, self.actor.model_config.action_dim, self.action_dim, self.state_dim, self.action_horizon, self.replan_steps, self.critic_camera_keys)
-            new_agent, actor_info = new_agent.update_actor(actor_batch)
         else:
-            new_agent, actor_info = new_agent.update_actor(last_minibatch)
+            actor_batch = last_minibatch
+        new_agent, actor_info = new_agent.update_actor(actor_batch, sub_actor_batch, lambda_sub)
 
         actor_info = dict(actor_info)
 

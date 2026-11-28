@@ -3,7 +3,7 @@
 import dataclasses
 import functools
 from functools import partial
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Dict, NamedTuple, Optional, Tuple, Union
 
 import flax.nnx as nnx
 import flax.traverse_util as traverse_util
@@ -155,6 +155,8 @@ def train_step(
     rng: at.KeyArrayLike,
     state: training_utils.TrainState,
     batch: tuple[_model.Observation, _model.Actions],
+    sub_batch: tuple[_model.Observation, _model.Actions] | None = None,
+    lambda_sub: float = 0.0,
 ) -> tuple[training_utils.TrainState, dict[str, at.Array]]:
     model = nnx.merge(state.model_def, state.params)
     model.train()
@@ -163,14 +165,26 @@ def train_step(
         model: _model.BaseModel, rng: at.KeyArrayLike, observation: _model.Observation, actions: _model.Actions
     ):
         chunked_loss = model.compute_loss(rng, observation, actions, train=True)
-        return jnp.mean(chunked_loss)
+        main_loss = jnp.mean(chunked_loss)
+        if sub_batch is None:
+            return main_loss, {}
+
+        sub_observation, sub_actions = sub_batch
+        sub_rng = jax.random.fold_in(rng, 1)
+        sub_loss = jnp.mean(model.compute_loss(sub_rng, sub_observation, sub_actions, train=True))
+        return main_loss + lambda_sub * sub_loss, {
+            "actor_main_loss": main_loss,
+            "actor_sub_loss": sub_loss,
+        }
 
     train_rng = jax.random.fold_in(rng, state.step)
     observation, actions = batch
 
     # Filter out frozen params.
     diff_state = nnx.DiffState(0, config.trainable_filter)
-    loss, grads = nnx.value_and_grad(loss_fn, argnums=diff_state)(model, train_rng, observation, actions)
+    (loss, loss_info), grads = nnx.value_and_grad(loss_fn, argnums=diff_state, has_aux=True)(
+        model, train_rng, observation, actions
+    )
 
     params = state.params.filter(config.trainable_filter)
     updates, new_opt_state = state.tx.update(grads, state.opt_state, params)
@@ -207,11 +221,17 @@ def train_step(
         "actor_param_norm": optax.global_norm(kernel_params),
         "actor_lr": current_lr,
         "actor_state_step": state.step,
+        **loss_info,
     }
     return new_state, info
 
 
-def _bind_model(train_state: training_utils.TrainState, train: bool = False):
+class _InferenceState(NamedTuple):
+    model_def: nnx.GraphDef
+    params: nnx.State
+
+
+def _bind_model(train_state: training_utils.TrainState | _InferenceState, train: bool = False):
     """Bind model from train state."""
     model = nnx.merge(train_state.model_def, train_state.params)
     if train:
@@ -448,6 +468,13 @@ class Pi05Agent(Model):
             out_shardings=(self.train_state_sharding, self.replicated_sharding),
             donate_argnums=(1,),
         )
+        self.train_step_with_subtasks = jax.jit(
+            functools.partial(train_step, self.train_config),
+            in_shardings=(self.replicated_sharding, self.train_state_sharding, self.data_sharding,
+                          self.data_sharding, self.replicated_sharding),
+            out_shardings=(self.train_state_sharding, self.replicated_sharding),
+            donate_argnums=(1,),
+        )
 
         # Prefix-conditioned train step (RTC-SFT); `delay_spec` rides replicated sharding.
         self.train_step_p1_prefix = jax.jit(
@@ -530,6 +557,10 @@ class Pi05Agent(Model):
     def get_params(self, train_state):
         return pi05_get_params(train_state)
 
+    def inference_state(self, state):
+        """Place the live actor weights used by _bind_model on the rollout device."""
+        return _InferenceState(state.model_def, jax.device_put(state.params, self.infer_sharding))
+
     def init_target_params(self, rng, *, resume=False):
         return pi05_init_train_state(
             self.train_config, rng, self.mesh, resume=resume, is_target=True
@@ -602,7 +633,7 @@ class Pi05Agent(Model):
     def sample_actions(
         self,
         transformed_inputs: Dict,
-        train_state: training_utils.TrainState,
+        train_state: training_utils.TrainState | _InferenceState,
         rng: jax.random.PRNGKey,
         train: Optional[bool] = False,
         num_samples: Optional[int] = 1,
@@ -626,7 +657,7 @@ class Pi05Agent(Model):
 
         key, rng = jax.random.split(rng)
         key = jax.device_put(key, infer_sharding)
-        infer_train_state = jax.device_put(train_state, infer_sharding)
+        infer_train_state = self.inference_state(train_state)
         noise_samples = 1 if not self.freeze_pi05_encoder else num_samples
         sample_info = _jitted_infer(transformed_inputs, infer_train_state, key, self.train_config.policy_metadata, train, noise_samples)
 

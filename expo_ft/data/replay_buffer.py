@@ -12,7 +12,7 @@ import numpy as np
 import tqdm
 
 from expo_ft.data.dataset import Dataset, DatasetDict
-from expo_ft.agents.alg.batch_utils import CRITIC_CAMERA_KEYS
+from expo_ft.agents.alg.batch_utils import CRITIC_CAMERA_KEYS, read_task_id, task_features
 import openpi.training.config as _config
 import openpi.transforms as _transforms
 
@@ -81,7 +81,7 @@ def _insert_recursively(
 
 
 def create_replay_buffer(config, example_action, capacity, task_description, replan_steps, seed, delay=0,
-                         critic_camera_keys=CRITIC_CAMERA_KEYS):
+                         critic_camera_keys=CRITIC_CAMERA_KEYS, critic_task_count=0):
     """Build pi05 config and create a seeded PiReplayBuffer."""
     from expo_ft.utils.train_utils import build_pi05_config
     _, pi05_train_config, pi05_resize_size, _ = build_pi05_config(config)
@@ -96,6 +96,7 @@ def create_replay_buffer(config, example_action, capacity, task_description, rep
         discount=config.discount,
         delay=delay,
         critic_camera_keys=critic_camera_keys,
+        critic_task_count=critic_task_count,
         valids_keep_terminal_windows=config.get("valids_keep_terminal_windows", False),
     )
     buf.seed(seed)
@@ -147,6 +148,7 @@ class PiReplayBuffer(Dataset):
         delay: int = 0,
         critic_camera_keys: Tuple[str, ...] = CRITIC_CAMERA_KEYS,
         valids_keep_terminal_windows: bool = False,
+        critic_task_count: int = 0,
     ):
         data_config = pi_train_config.data.create(pi_train_config.assets_dirs, pi_train_config.model)
         model_config = pi_train_config.model
@@ -178,6 +180,11 @@ class PiReplayBuffer(Dataset):
             is_success=np.zeros((capacity,), dtype=bool),
             episode_step=np.zeros((capacity,), dtype=np.int32),
         )
+        if type(critic_task_count) is not int or critic_task_count < 0:
+            raise ValueError("critic_task_count must be a nonnegative integer")
+        self._critic_task_count = critic_task_count
+        if critic_task_count:
+            dataset_dict["rsi_task_id"] = np.zeros(capacity, dtype=np.int32)
         super().__init__(dataset_dict)
 
         self._size = 0
@@ -307,6 +314,13 @@ class PiReplayBuffer(Dataset):
         action_chunk_raw = np.tile(data_dict["actions"][None, :], (self._action_horizon, 1))  # Shape: [action_horizon, action_dim]
     
         obs_data_dict = data_dict["observations"].copy()
+        if self._critic_task_count:
+            task_id = read_task_id(obs_data_dict, self._critic_task_count)
+            del obs_data_dict["rsi_task_id"]
+            if self._size and not self.dataset_dict["dones"][self._insert_index - 1]:
+                previous = self.dataset_dict["rsi_task_id"][self._insert_index - 1]
+                if task_id != previous:
+                    raise ValueError("Main task changed within an unfinished episode")
         obs_data_dict["actions"] = action_chunk_raw
         obs_data_dict["rewards"] = np.asarray(data_dict["rewards"])
         obs_data_dict["masks"] = np.asarray(data_dict["masks"])
@@ -322,6 +336,8 @@ class PiReplayBuffer(Dataset):
         self._ep_step_counter = 0 if done else self._ep_step_counter + 1
         self._prev_is_hil = is_hil and not done
         preprocessed_dict = self._preprocess_single_transition(obs_data_dict)
+        if self._critic_task_count:
+            preprocessed_dict["rsi_task_id"] = task_id
 
         # Drop any keys not in buffer storage (e.g. stray fields) so _insert_recursively matches.
         row = {k: preprocessed_dict[k] for k in self.dataset_dict.keys()}
@@ -449,19 +465,19 @@ class PiReplayBuffer(Dataset):
 
         key, rng = jax.random.split(self.rng)
         max_start = len(self) - n_step
-        if hil_only:
-            eligible_indices = np.flatnonzero(self.dataset_dict["hil_chunk"][:max_start])
+        # A wrapped joint replay is chronological starting at its next write slot.
+        # Do not bootstrap from the oldest sample after a newly collected prefix.
+        oldest = self._insert_index if self._critic_task_count and len(self) == self._capacity else 0
+        if hil_only or success_only:
+            mark = "hil_chunk" if hil_only else "is_success"
+            if oldest:
+                candidates = (oldest + np.arange(max_start)) % self._capacity
+                eligible_indices = candidates[self.dataset_dict[mark][candidates]]
+            else:
+                eligible_indices = np.flatnonzero(self.dataset_dict[mark][:max_start])
             if len(eligible_indices) == 0:
-                raise ValueError(
-                    "No HIL-annotated action chunks available for hil_only sampling."
-                )
-            sampled_positions = jax.random.randint(
-                key, (batch_size,), minval=0, maxval=len(eligible_indices)
-            )
-            indices = eligible_indices[np.asarray(sampled_positions)]
-        elif success_only:
-            eligible_indices = np.flatnonzero(self.dataset_dict["is_success"][:max_start])
-            if len(eligible_indices) == 0:
+                if hil_only:
+                    raise ValueError("No HIL-annotated action chunks available for hil_only sampling.")
                 self.rng = rng
                 return None
             sampled_positions = jax.random.randint(
@@ -469,9 +485,9 @@ class PiReplayBuffer(Dataset):
             )
             indices = eligible_indices[np.asarray(sampled_positions)]
         else:
-            indices = jax.random.randint(
-                key, (batch_size,), minval=0, maxval=max_start
-            )
+            indices = jax.random.randint(key, (batch_size,), minval=0, maxval=max_start)
+            if oldest:
+                indices = (indices + oldest) % self._capacity
         self.rng = rng
 
         jax_dataset_dict = {k: self._gather(k, self.dataset_dict[k], indices) for k in keys}
@@ -484,6 +500,15 @@ class PiReplayBuffer(Dataset):
 
         _dd = self.dataset_dict
         img_keys = [k for st in self._gather_storage for k in (st, st + "_mask")]
+        if self._critic_task_count:
+            task_ids = _dd["rsi_task_id"]
+            jax_dataset_dict.pop("rsi_task_id", None)
+            jax_dataset_dict["task_context"] = task_features(task_ids[indices], self._critic_task_count)
+            jax_dataset_dict["next_task_context"] = task_features(task_ids[next_indices], self._critic_task_count)
+            jax_dataset_dict["next_delayed_task_context"] = (
+                jax_dataset_dict["next_task_context"] if self._delay == 0
+                else task_features(task_ids[next_delayed_indices], self._critic_task_count)
+            )
         nxt = {k: self._gather("next_" + k, _dd[k], next_indices) for k in img_keys}
         next_st = _dd["state"][next_indices]
 
@@ -668,7 +693,9 @@ def restore_replay_buffer(
             break
         with p.open("rb") as f:
             transition = cloudpickle.load(f)
-        if "actions" in transition and np.allclose(transition["actions"], -1):
+        # LIBERO dispatches real 7-axis controls, including a valid all-minus-one command.
+        legacy_dummy = "rsi_task_id" not in transition.get("observations", {})
+        if legacy_dummy and "actions" in transition and np.allclose(transition["actions"], -1):
             skipped += 1
             continue
         replay_buffer.insert(transition)

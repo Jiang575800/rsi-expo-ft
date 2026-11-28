@@ -25,6 +25,7 @@ class BatchProcessor:
         actor_success_only: bool,
         use_dagger_hil_sampling: bool,  # True for RTCLearner: actor batch from HIL chunks only
         dataset=None,
+        queue_size=3,
     ):
         if dataset is not None:
             # offline_ratio=0: seed demos into the online replay buffer only.
@@ -44,6 +45,7 @@ class BatchProcessor:
 
         replay_batch_multiplier = 1.0 if use_dagger_hil_sampling else (1 - offline_ratio)
         self.replay_iterator = replay_buffer.get_iterator(
+            queue_size=queue_size,
             sample_args={
                 "batch_size": int(batch_size * utd_ratio * replay_batch_multiplier),
             },
@@ -53,6 +55,7 @@ class BatchProcessor:
         self.offline_iterator = None
         if offline_ratio > 0 and not use_dagger_hil_sampling:
             self.offline_iterator = offline_replay_buffer.get_iterator(
+                queue_size=queue_size,
                 sample_args={
                     "batch_size": int(batch_size * utd_ratio * offline_ratio),
                 },

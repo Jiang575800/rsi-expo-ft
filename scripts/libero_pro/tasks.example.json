@@ -1,0 +1,20 @@
+{
+  "tasks": [
+    {
+      "id": "mug_pudding",
+      "main_command": "put the white mug on the plate and put the chocolate pudding to the right of the plate",
+      "demo_path": "demos/libero_10/LIVING_ROOM_SCENE6_put_the_white_mug_on_the_plate_and_put_the_chocolate_pudding_to_the_right_of_the_plate_demo.hdf5",
+      "train_suite": "libero_10_swap",
+      "test_suite": "libero_10_swap",
+      "task_id": 6
+    },
+    {
+      "id": "two_moka_pots",
+      "main_command": "put both moka pots on the stove",
+      "demo_path": "demos/libero_10/KITCHEN_SCENE8_put_both_moka_pots_on_the_stove_demo.hdf5",
+      "train_suite": "libero_10_swap",
+      "test_suite": "libero_10_swap",
+      "task_id": 8
+    }
+  ]
+}

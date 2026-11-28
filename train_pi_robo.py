@@ -38,6 +38,16 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 FLAGS = flags.FLAGS
 
+flags.DEFINE_string("libero_manifest", None, "Joint LIBERO-PRO training/test tasks and demonstration paths.")
+flags.DEFINE_bool("decision_enabled", False, "Consult the menu teacher every five completed blocks.")
+flags.DEFINE_bool("hindsight_enabled", False, "Relabel sealed LIBERO episodes and train with auxiliary BC.")
+flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update count for matched runs (0 = unlimited).")
+flags.DEFINE_float("lambda_sub", 1.0, "Weight of the mean subtask BC loss.")
+flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary examples in a mixed actor batch.")
+flags.DEFINE_integer("libero_eval_episodes", 10, "Distinct held-out initial states per task at final evaluation.")
+flags.DEFINE_bool("libero_sft_only", False, "Evaluate the input pure-main-command SFT on held-out LIBERO states.")
+flags.DEFINE_bool("libero_eval_only", False, "Evaluate the latest joint LIBERO checkpoint without training.")
+
 flags.DEFINE_string("project_name", "expo-ft", "wandb project name.")
 flags.DEFINE_string("run_name", None, "Optional wandb run name.")
 flags.DEFINE_float("offline_ratio", 0.0, "Offline batch fraction; 0 inserts dataset into online replay buffer.")
@@ -97,6 +107,33 @@ def main(_):
             f"Batch size {FLAGS.batch_size} must be divisible by "
             f"the number of devices {jax.device_count()}"
         )
+    libero = FLAGS.config_task.env_type == "libero_pro"
+    if (FLAGS.decision_enabled or FLAGS.hindsight_enabled or FLAGS.libero_manifest or FLAGS.libero_eval_only or FLAGS.libero_sft_only) and not libero:
+        raise ValueError("Select --config_task=configs/task/libero_pro.py for the LIBERO extensions")
+    if libero:
+        from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training
+        if FLAGS.libero_sft_only and (FLAGS.resume or FLAGS.libero_eval_only or FLAGS.decision_enabled or FLAGS.hindsight_enabled):
+            raise ValueError("Use --libero_sft_only for a fresh, teacher-free SFT evaluation")
+        if FLAGS.libero_eval_only and not FLAGS.resume:
+            raise ValueError("Use --resume to evaluate a trained LIBERO checkpoint")
+        if not FLAGS.run_name:
+            raise ValueError("Specify --run_name for the LIBERO output directory")
+        if not FLAGS.libero_manifest or not FLAGS.config.pi05_weight_loader_path:
+            raise ValueError("LIBERO requires --libero_manifest and the main-command SFT weights in --config.pi05_weight_loader_path")
+        if FLAGS.config.model_cls != "EXPOLearner" or FLAGS.delay or not FLAGS.config.actor_success_only:
+            raise ValueError("Use standard EXPOLearner, delay=0 and actor_success_only with LIBERO")
+        if (FLAGS.replan_steps != 5 or FLAGS.num_batch < 1 or FLAGS.step_interval < 1
+                or FLAGS.libero_eval_episodes < 1 or FLAGS.libero_update_budget < 0 or FLAGS.utd_ratio < 1):
+            raise ValueError("Use replan_steps=5 and positive round, update and evaluation intervals")
+        if FLAGS.hindsight_enabled and (FLAGS.lambda_sub < 0 or not np.isfinite(FLAGS.lambda_sub)):
+            raise ValueError("Invalid auxiliary loss weight")
+        if FLAGS.hindsight_enabled and FLAGS.lambda_sub and not 0 < FLAGS.sub_batch_size < FLAGS.batch_size:
+            raise ValueError("Mixed batches require 0 < sub_batch_size < batch_size")
+        if FLAGS.hindsight_enabled and FLAGS.lambda_sub and FLAGS.sub_batch_size % jax.device_count():
+            raise ValueError("sub_batch_size must divide evenly across training devices")
+        if FLAGS.resume and not FLAGS.libero_eval_only and not FLAGS.checkpoint_buffer:
+            raise ValueError("Resume training with --checkpoint_buffer and the matching saved replay")
+        tasks = read_tasks(FLAGS.libero_manifest, FLAGS.config_task.to_dict())
     set_compilation_cache_dir(f"sync-{FLAGS.config.model_cls}")
 
     mesh = openpi_sharding.make_mesh(FLAGS.fsdp_devices)
@@ -112,7 +149,6 @@ def main(_):
     train_video_dir = os.path.join(log_dir, "train_videos")
     os.makedirs(train_video_dir, exist_ok=True)
     checkpoint_dir = os.path.join(log_dir, "checkpoints")
-    os.makedirs(checkpoint_dir, exist_ok=True)
 
     checkpoint_dir_path = epath.Path(checkpoint_dir)
     checkpoint_manager, resuming = initialize_checkpoint_dir(
@@ -125,12 +161,21 @@ def main(_):
     init_wandb(checkpoint_dir_path, resuming, FLAGS.project_name, FLAGS.run_name)
     wandb.config.update(FLAGS.flag_values_dict(), allow_val_change=resuming)
 
-    if FLAGS.config_task.env_type == "droid":
+    eval_only = libero and (FLAGS.libero_eval_only or FLAGS.libero_sft_only)
+    if eval_only:
+        # Shape template for initializing/restoring the learner. Evaluation never samples replay.
+        frame = np.full((224, 224, 3), 127, np.uint8)
+        dataset = [dict(observations=dict(image=frame, wrist_image=frame, state=np.zeros(8, np.float32),
+                                          prompt=tasks[0].main_command, rsi_task_id=0),
+                        actions=np.zeros(7, np.float32), rewards=0., masks=0., dones=True)]
+    elif FLAGS.config_task.env_type == "droid":
         dataset = process_droid_dataset(
             FLAGS.dataset_path,
             FLAGS.config_task,
             num_data=FLAGS.num_data,
         )
+    elif libero:
+        dataset = load_joint_demos(tasks, FLAGS.num_data)
     else:
         raise ValueError(f"Unsupported dataset type: {FLAGS.config_task.env_type}")
     if not dataset:
@@ -150,7 +195,7 @@ def main(_):
         raise ValueError(f"Unsupported model class: {model_cls}")
 
     # Same string run_client returns as task_description, without needing the env yet.
-    task_description = FLAGS.config_task.language_instruction
+    task_description = tasks[0].main_command if libero else FLAGS.config_task.language_instruction
 
     actor, actor_train_state, target_actor_params, agent_kwargs, vla_metadata = build_pi05(
         FLAGS.config, FLAGS.seed, mesh, data_sharding, replicated_sharding,
@@ -168,8 +213,18 @@ def main(_):
         delay=FLAGS.delay,
         critic_camera_keys=critic_camera_keys,
     )
+    if libero:
+        if vla_metadata["action_horizon"] != 10:
+            raise ValueError("LIBERO-PRO requires the H=10 LIBERO SFT configuration")
+        # Keep the seed demos available to the success-only actor throughout the run.
+        rb_args.update(capacity=1 if eval_only else len(dataset) + FLAGS.max_steps + 1,
+                       critic_task_count=len(tasks) if len(tasks) > 1 else 0)
+        agent_kwargs["critic_task_count"] = rb_args["critic_task_count"]
     replay_buffer = create_replay_buffer(**rb_args)
-    offline_replay_buffer = create_replay_buffer(**rb_args)
+    offline_args = dict(rb_args)
+    if libero:
+        offline_args["capacity"] = len(dataset)+1 if FLAGS.offline_ratio else 1
+    offline_replay_buffer = create_replay_buffer(**offline_args)
 
     actor_success_only = getattr(FLAGS.config, "actor_success_only", False)
     batch_processor = BatchProcessor(
@@ -182,15 +237,17 @@ def main(_):
         actor_success_only=actor_success_only,
         use_dagger_hil_sampling=use_dagger_hil_sampling,
         dataset=dataset,
+        queue_size=1 if libero else 3,
     )
 
+    example_buffer = replay_buffer if libero and FLAGS.offline_ratio == 0 else offline_replay_buffer
     critic_example = {
-        _critic_key_to_storage(k): offline_replay_buffer.dataset_dict[_critic_key_to_storage(k)][0][np.newaxis]
+        _critic_key_to_storage(k): example_buffer.dataset_dict[_critic_key_to_storage(k)][0][np.newaxis]
         for k in critic_camera_keys
     }
-    critic_example["state"] = offline_replay_buffer.dataset_dict['state'][0][np.newaxis]
-    critic_example["actions"] = offline_replay_buffer.dataset_dict['actions'][0][np.newaxis]
-    agent_example_observation, agent_example_state, agent_example_action = offline_replay_buffer.convert_to_critic_format(
+    critic_example["state"] = example_buffer.dataset_dict['state'][0][np.newaxis]
+    critic_example["actions"] = example_buffer.dataset_dict['actions'][0][np.newaxis]
+    agent_example_observation, agent_example_state, agent_example_action = example_buffer.convert_to_critic_format(
         critic_example)
     actor.action_dim = agent_example_action.squeeze().shape[-1]
     actor.state_dim = agent_example_state.squeeze().shape[-1]
@@ -228,7 +285,21 @@ def main(_):
         if latest_step is not None:
             start_step = latest_step
             logging.info("Resuming from step %d", start_step)
-        batch_processor.restore(checkpoint_dir_path, up_to_step=latest_step)
+        if libero and not eval_only:
+            buffers = checkpoint_dir_path / "buffers"
+            steps_on_disk = {int(p.stem) for p in buffers.glob("*.pkl") if p.stem.isdigit() and int(p.stem) <= start_step}
+            if steps_on_disk != set(range(1, start_step + 1)):
+                raise ValueError(f"Cannot resume: incomplete LIBERO replay for steps 1 through {start_step}")
+        if not eval_only:
+            batch_processor.restore(checkpoint_dir_path, up_to_step=latest_step)
+
+    if libero:
+        # The full LIBERO model has ~3.35B parameters. Transfer sole ownership to
+        # the driver so the initial optimizer/rollout snapshots can be reclaimed.
+        owner = [agent]
+        del agent, actor_train_state, target_actor_params, agent_kwargs, dataset
+        return run_training(FLAGS, tasks, owner.pop(), batch_processor, checkpoint_manager, save_checkpoint,
+                            log_dir, start_step)
 
     # The env is created only now: EnvClientWrapper blocks until the rollout client
     # dials in, and the agent build above is the slow part.

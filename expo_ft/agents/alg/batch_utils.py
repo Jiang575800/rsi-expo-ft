@@ -1,6 +1,7 @@
 """Batch preparation utilities for critic and actor training."""
 
 import jax.numpy as jnp
+import numpy as np
 
 # Cameras the critic encoder sees, channel-stacked in this (sorted) order. The
 # critic obs is a single tensor, so this set + order MUST be identical across
@@ -10,6 +11,25 @@ import jax.numpy as jnp
 # Default is upstream's set (side + wrist); a task can opt into all three slots via
 # `config.critic_camera_keys`.
 CRITIC_CAMERA_KEYS = ("base_0_rgb", "left_wrist_0_rgb")
+
+
+def read_task_id(observation, task_count):
+    """Validate the stable main-task ID before OpenPI repacks the observation."""
+    value = np.asarray(observation.get("rsi_task_id"))
+    if value.ndim or value.dtype.kind not in "iu" or not 0 <= int(value) < task_count:
+        raise ValueError(f"Expected scalar integer rsi_task_id in [0, {task_count})")
+    return int(value)
+
+
+def task_features(ids, task_count):
+    """Create only the requested rows of the task one-hot matrix on the host."""
+    return (np.asarray(ids)[..., None] == np.arange(task_count)).astype(np.float32)
+
+
+def _critic_state(states, batch, context_key):
+    if context_key not in batch:
+        return states
+    return jnp.concatenate((states, batch[context_key]), axis=-1)
 
 
 def stack_critic_cameras(image_dict, camera_keys=CRITIC_CAMERA_KEYS):
@@ -27,15 +47,15 @@ def prepare_critic_batch(batch, padded_dim, action_dim, state_dim, action_horizo
 
     batch['states'] = batch["state"].reshape(batch_size, padded_dim)[..., :state_dim].reshape(batch_size, state_dim)
     batch['next_states'] = batch["next_state"].reshape(batch_size, padded_dim)[..., :state_dim].reshape(batch_size, state_dim)
-    batch['critic_states'] = batch['states']
-    batch['next_critic_states'] = batch['next_states']
+    batch['critic_states'] = _critic_state(batch['states'], batch, 'task_context')
+    batch['next_critic_states'] = _critic_state(batch['next_states'], batch, 'next_task_context')
 
     # State `delay` env-steps before next_state (env time t' - delay). Used as the
     # VLA `state` input for the real-time chunking critic backup's delayed next-action
     # inference. When the buffer's delay==0 this equals next_states.
     if "next_delayed_state" in batch:
         batch['next_delayed_states'] = batch["next_delayed_state"].reshape(batch_size, padded_dim)[..., :state_dim].reshape(batch_size, state_dim)
-        batch['next_delayed_critic_states'] = batch['next_delayed_states']
+        batch['next_delayed_critic_states'] = _critic_state(batch['next_delayed_states'], batch, 'next_delayed_task_context')
 
     actions_unpadded = batch["actions"].reshape(batch_size, action_horizon, padded_dim)[..., :action_dim]
     batch['full_actions'] = actions_unpadded.reshape(batch_size, action_horizon * action_dim)

@@ -158,11 +158,19 @@ def build_pi05_config(config):
     pi05_weight_loader_path = agent_kwargs.pop("pi05_weight_loader_path", "") or None
     pi05_assets_dir = agent_kwargs.pop("pi05_assets_dir", "") or None
     pi05_asset_id = agent_kwargs.pop("pi05_asset_id", "") or None
+    actor_warmup = agent_kwargs.pop("pi05_actor_warmup_steps", -1)
     model_cls = agent_kwargs.pop("model_cls")
 
     pi05_train_config = openpi_config.get_config(
         pi05_config_name, weight_loader_path=pi05_weight_loader_path
     )
+    if type(actor_warmup) is not int or actor_warmup < -1:
+        raise ValueError("pi05_actor_warmup_steps must be -1 or a nonnegative number of actor updates")
+    if actor_warmup >= 0:
+        schedule = dataclasses.replace(pi05_train_config.lr_schedule, warmup_steps=actor_warmup)
+        if hasattr(schedule, "decay_steps") and actor_warmup >= schedule.decay_steps:
+            raise ValueError("Actor LR warmup must be shorter than the decay schedule")
+        pi05_train_config = dataclasses.replace(pi05_train_config, lr_schedule=schedule)
     if pi05_weight_loader_path:
         # Use a loader that tolerates both openpi-style ("params") and
         # train_offline_rtc.py-style ("actor_params") checkpoint trees.
