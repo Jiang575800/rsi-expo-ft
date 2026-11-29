@@ -1,6 +1,7 @@
 #! /usr/bin/env python
 """Online RL fine-tuning of a pi0.5 policy on the real robot."""
 import logging
+import json
 import os
 import threading
 import time
@@ -45,6 +46,8 @@ flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update co
 flags.DEFINE_float("lambda_sub", 1.0, "Weight of the mean subtask BC loss.")
 flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary examples in a mixed actor batch.")
 flags.DEFINE_integer("libero_eval_episodes", 10, "Distinct held-out initial states per task at final evaluation.")
+flags.DEFINE_list("libero_eval_seeds", [], "终测配对种子；默认沿用训练种子。")
+flags.DEFINE_integer("libero_selfcheck_episodes", 1, "训练前在训练初态上测纯 SFT 的局数。")
 flags.DEFINE_bool("libero_sft_only", False, "Evaluate the input pure-main-command SFT on held-out LIBERO states.")
 flags.DEFINE_bool("libero_eval_only", False, "Evaluate the latest joint LIBERO checkpoint without training.")
 
@@ -123,7 +126,8 @@ def main(_):
         if FLAGS.config.model_cls != "EXPOLearner" or FLAGS.delay or not FLAGS.config.actor_success_only:
             raise ValueError("Use standard EXPOLearner, delay=0 and actor_success_only with LIBERO")
         if (FLAGS.replan_steps != 5 or FLAGS.num_batch < 1 or FLAGS.step_interval < 1
-                or FLAGS.libero_eval_episodes < 1 or FLAGS.libero_update_budget < 0 or FLAGS.utd_ratio < 1):
+                or FLAGS.libero_eval_episodes < 1 or FLAGS.libero_selfcheck_episodes < 1
+                or FLAGS.libero_update_budget < 0 or FLAGS.utd_ratio < 1):
             raise ValueError("Use replan_steps=5 and positive round, update and evaluation intervals")
         if FLAGS.hindsight_enabled and (FLAGS.lambda_sub < 0 or not np.isfinite(FLAGS.lambda_sub)):
             raise ValueError("Invalid auxiliary loss weight")
@@ -285,13 +289,19 @@ def main(_):
         if latest_step is not None:
             start_step = latest_step
             logging.info("Resuming from step %d", start_step)
+        replay_cutoff = latest_step
         if libero and not eval_only:
+            if any(getattr(t.config, "semantic_guard", None) for t in tasks):
+                host = json.loads((epath.Path(log_dir) / f"host-{start_step}.json").read_text())
+                replay_cutoff = host["replay_steps"]
+                if type(replay_cutoff) != int or not 0 <= replay_cutoff <= start_step:
+                    raise ValueError("语义校验回放的检查点长度无效")
             buffers = checkpoint_dir_path / "buffers"
-            steps_on_disk = {int(p.stem) for p in buffers.glob("*.pkl") if p.stem.isdigit() and int(p.stem) <= start_step}
-            if steps_on_disk != set(range(1, start_step + 1)):
-                raise ValueError(f"Cannot resume: incomplete LIBERO replay for steps 1 through {start_step}")
+            steps_on_disk = {int(p.stem) for p in buffers.glob("*.pkl") if p.stem.isdigit() and int(p.stem) <= replay_cutoff}
+            if steps_on_disk != set(range(1, replay_cutoff + 1)):
+                raise ValueError(f"Cannot resume: incomplete LIBERO replay for steps 1 through {replay_cutoff}")
         if not eval_only:
-            batch_processor.restore(checkpoint_dir_path, up_to_step=latest_step)
+            batch_processor.restore(checkpoint_dir_path, up_to_step=replay_cutoff)
 
     if libero:
         # The full LIBERO model has ~3.35B parameters. Transfer sole ownership to

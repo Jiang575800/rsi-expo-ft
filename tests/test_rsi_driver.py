@@ -169,3 +169,26 @@ def test_evaluation_environment_reset_history(suite, expected, sft_only):
     assert seen == expected
     assert closed == ([1, 1] if suite == "libero_90" else [2])
     assert [r["init_id"] for r in result["tasks"]["bowl"]["trials"]] == [14, 15]
+
+
+def test_heldout_seeds_keep_paired_layout_ids(monkeypatch):
+    from types import SimpleNamespace
+    from expo_ft import libero_driver
+
+    def evaluate(agent, tasks, n, seed, replan, split, *, sft_only):
+        assert n == 2 and split == "test" and sft_only
+        return {"tasks": {"bowl": {"trials": [
+            {"init_id": layout, "success": (layout == 41)} for layout in (40, 41)
+        ]}}}
+
+    flags = SimpleNamespace(libero_eval_seeds=["142", "242"], libero_eval_episodes=2, replan_steps=5)
+    tasks = [SimpleNamespace(id="bowl")]
+    monkeypatch.setattr(libero_driver, "evaluate", evaluate)
+    data = libero_driver.evaluate_heldout(None, tasks, flags, sft_only=True)
+    results = data["tasks"]["bowl"]
+    assert results["episodes"] == 4 and results["initial_states"] == 2 and results["successes"] == 2
+    assert {(r["eval_seed"], r["init_id"]) for r in results["trials"]} == {
+        (s, i) for s in (142, 242) for i in (40, 41)}
+    flags.libero_eval_seeds = ["142", "142"]
+    with pytest.raises(ValueError):
+        libero_driver.evaluate_heldout(None, tasks, flags)

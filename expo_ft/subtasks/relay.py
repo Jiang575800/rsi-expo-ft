@@ -11,7 +11,7 @@ import time
 
 from ._storage import digest, locked, read_json, write_json
 from .budget import BudgetError, BudgetExceeded
-from .teacher import ASTRA_MODEL, BUDGET_MODEL, DECISION_API, DECISION_MODEL, AstraInputCountError
+from .teacher import ASTRA_MODELS, BUDGET_MODEL, DECISION_API, DECISION_MODEL, AstraInputCountError
 
 
 QUEUE = Path("/trisol/output/rsi-joint-expo-1127/teacher-queue")
@@ -24,7 +24,7 @@ DECISION_BACKEND = {"api": DECISION_API, "model": DECISION_MODEL}
 
 def configured_model():
     model = os.environ.get("RSI_TEACHER_MODEL", MODEL)
-    if model not in (MODEL, ASTRA_MODEL):
+    if model != MODEL and model not in ASTRA_MODELS:
         raise ValueError("教师中继未配置此模型")
     return model
 
@@ -48,7 +48,7 @@ def validate_payload(payload):
         if (set(payload) != fields | DECISION_BACKEND.keys()
                 or any(payload[key] != value for key, value in DECISION_BACKEND.items())):
             raise ValueError("选令请求的 API 或模型不匹配")
-    elif set(payload) != fields and not (set(payload) == fields | {"model"} and payload["model"] == ASTRA_MODEL):
+    elif set(payload) != fields and not (set(payload) == fields | {"model"} and payload["model"] in ASTRA_MODELS):
         raise ValueError("无效的中继请求字段或教师模型")
     if payload["operation"] not in OPERATIONS or not isinstance(payload["schema"], dict):
         raise ValueError("无效的教师操作或输出格式")
@@ -130,6 +130,48 @@ def _read_reply(queue, path, identity, operation):
     return unpack_response(reply, identity, operation=operation)
 
 
+def _accounted_retry(queue, payload, original):
+    # 只允许操作员点选的那一笔 Decisions。Mac 的既有协议只接受原字段且验证 SHA256(payload)。
+    if payload["operation"] != "decision":
+        return None
+    target = queue / "accounted-retries" / (original + ".json")
+    authorized = os.environ.get("RSI_RETRY_ACCOUNTED_DECISION") == original
+    if not authorized and not target.is_file():
+        return None
+    reply = read_json(queue / "responses" / (original + ".json"))
+    marker = queue / "accounted-at-bound" / (original + ".json")
+    if reply != {"id": original, "error": "unreconciled"} or not marker.is_file():
+        return None
+    archived = read_json(marker)
+    if archived.get("cause_id") != original or archived.get("error") != "unreconciled":
+        return None
+    if type(archived.get("time")) not in (int, float) or not math.isfinite(archived["time"]):
+        raise BudgetError("原请求核账标记无效")
+    reference = {"type": "input_text", "text": f"Request reference: {original}/retry-1"}
+    replacement = {**payload, "content": [*payload["content"], reference]}
+    validate_payload(replacement)
+    retry_id = digest(replacement)
+    mapping = {"original": original, "retry": retry_id, "operation": "decision", "request_reference": reference["text"]}
+    with locked(queue / "budget-gate.lock"):
+        if target.exists():
+            if read_json(target) != mapping:
+                raise BudgetError("已核账请求存在其他补发摘要")
+            if not authorized and not (queue / "responses" / (retry_id + ".json")).is_file():
+                raise BudgetError("已登记补发尚无可复用回执")
+        else:
+            _check_pause(queue)
+            if (queue / "stop").exists():
+                raise BudgetError("教师队列已停止")
+            heartbeat = read_json(queue / "heartbeat.json")
+            budget = heartbeat["budget"]
+            if (not 0 <= time.time() - heartbeat["time"] < 60 or heartbeat["time"] < archived["time"]
+                    or heartbeat.get("decision_backend") != DECISION_BACKEND or budget["blocked"]
+                    or budget["reserved_microusd"] != 0 or budget["remaining_microusd"] <= 0):
+                raise BudgetError("教师或账本尚未恢复，拒绝补发")
+            write_json(target, mapping)
+    return replacement
+
+
 def queue_request(operation, content, schema):
     queue = queue_directory(os.environ.get("RSI_TEACHER_QUEUE"))
     payload = {"operation": operation, "content": content, "schema": schema}
@@ -142,10 +184,17 @@ def queue_request(operation, content, schema):
             payload["model"] = model
     validate_payload(payload)
     identity = digest(payload)
-    req = queue / "requests" / (identity + ".json.gz")
     reply = queue / "responses" / (identity + ".json")
     if reply.is_file():
-        return _read_reply(queue, reply, identity, operation)
+        replacement = _accounted_retry(queue, payload, identity)
+        if replacement is None:
+            return _read_reply(queue, reply, identity, operation)
+        payload = replacement
+        identity = digest(payload)
+        reply = queue / "responses" / (identity + ".json")
+        if reply.is_file():  # 补发的失败也作为终局返回，禁止递归派发。
+            return _read_reply(queue, reply, identity, operation)
+    req = queue / "requests" / (identity + ".json.gz")
     _check_pause(queue)
     with locked(queue / "locks" / (identity + ".lock")):
         if req.exists():
@@ -172,7 +221,7 @@ def queue_request(operation, content, schema):
         _check_pause(queue)
         if time.time() >= deadline:
             raise TimeoutError("等待本机教师超时")
-        time.sleep(1)
+        time.sleep(0.1 if operation == "decision" else 1)
     return _read_reply(queue, reply, identity, operation)
 
 

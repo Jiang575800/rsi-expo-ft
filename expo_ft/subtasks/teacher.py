@@ -20,14 +20,18 @@ import numpy as np
 
 from ._storage import digest, locked, read_json, write_json
 from .budget import Budget, BudgetError
+from . import left_bowl
 
 
 _OPENAI_RESPONSES = "https://api.openai.com/v1/responses"
+REFERENCE_PROTOCOL = "initial_fixed_camera_target_v1"
 DECISION_API = "/v1/decisions"
 DECISION_MODEL = "gpt-6-luna"
 _DECISION_CONTEXT = 1_050_000
 BUDGET_MODEL = "gpt-5.4-mini-2026-03-17"
 ASTRA_MODEL = "gpt-6-astra"
+ASTRA_62_MODEL = "gpt-6.2-astra"
+ASTRA_MODELS = (ASTRA_MODEL, ASTRA_62_MODEL)
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
 _ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
 _ASTRA_CONTEXT = 1_050_000
@@ -60,12 +64,18 @@ def _cost(input_count, output_count, input_rate, output_rate):
     return (input_count * input_rate + output_count * output_rate + 999_999) // 1_000_000
 
 
-def _astra_cost(input_count, output_count):
+def _astra_cost(input_count, output_count, model=ASTRA_MODEL):
     # 官方 Standard 美元/百万 token。长上下文价格适用于整笔请求。
     if type(input_count) is not int or input_count < 0:
         raise BudgetError("Invalid Astra input token count")
-    rates = (20_000_000, 75_000_000) if input_count > 272_000 else (10_000_000, 50_000_000)
-    return _cost(input_count, output_count, *rates)
+    input_rate, output_rate = {
+        ASTRA_MODEL: (10_000_000, 50_000_000),
+        ASTRA_62_MODEL: (8_000_000, 40_000_000),
+    }[model]
+    if input_count > 272_000:
+        input_rate *= 2
+        output_rate = output_rate * 3 // 2
+    return _cost(input_count, output_count, input_rate, output_rate)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -114,7 +124,37 @@ def _panel(observation):
     if (left.ndim != 3 or left.shape[-1] != 3 or left.shape != right.shape
             or min(left.shape[:2]) < 1 or left.dtype != np.uint8 or right.dtype != np.uint8):
         raise ValueError("Expected two equal-size uint8 RGB camera views")
-    rgb = np.concatenate((left, right), axis=1)
+    return _image_png(np.concatenate((left, right), axis=1))
+
+
+def mark_initial_target(image, target_pixel):
+    """在首帧固定相机的副本上圈定任务对象，保留碗中心与原 RGB 图像。"""
+    image = np.asarray(image)
+    if image.ndim != 3 or image.shape[-1] != 3 or image.dtype != np.uint8:
+        raise ValueError("初始参照须为固定相机的 uint8 RGB 图像")
+    h, w = image.shape[:2]
+    if (not isinstance(target_pixel, (list, tuple)) or len(target_pixel) != 2
+            or any(type(coord) is not int for coord in target_pixel)):
+        raise ValueError("目标投影须为一对整数像素坐标")
+    x, y = target_pixel
+    if not 0 <= x < w or not 0 <= y < h:
+        raise ValueError("初始目标投影超出画面")
+    rx, ry = max(2, round(w * .095)), max(2, round(h * .115))
+    x0, x1 = max(0, x-rx), min(w, x+rx+1)
+    y0, y1 = max(0, y-ry), min(h, y+ry+1)
+    thick = max(1, min(w, h) // 128)
+    marked = image.copy()
+    color = [0, 255, 64]
+    marked[y0:y0+thick, x0:x1] = marked[y1-thick:y1, x0:x1] = color
+    marked[y0:y1, x0:x0+thick] = marked[y0:y1, x1-thick:x1] = color
+    return marked
+
+
+def initial_reference(image, target_pixel):
+    return _image_png(mark_initial_target(image, target_pixel))
+
+
+def _image_png(rgb):
     height, width = rgb.shape[:2]
     filtered = np.zeros((height, width * 3 + 1), dtype=np.uint8)
     filtered[:, 1:] = rgb.reshape(height, -1)
@@ -141,6 +181,7 @@ class Teacher:
         self._opener = urllib.request.build_opener(_NoRedirect())
         self.api_key = api_key
         self.budget = None
+        self.queued = request is None and bool(os.environ.get("RSI_TEACHER_QUEUE"))
         self.request = request or self.request_api
         if request is None:
             if os.environ.get("RSI_TEACHER_QUEUE"):
@@ -262,8 +303,8 @@ class Teacher:
             raise RuntimeError(f"Set {setting} for the configured teacher endpoint")
         if self.budget is None:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
-        official_astra = official and self.model == ASTRA_MODEL
-        output_limit = (_ASTRA_OUTPUT_LIMITS if self.model == ASTRA_MODEL else _OUTPUT_LIMITS)[operation]
+        official_astra = official and self.model in ASTRA_MODELS
+        output_limit = (_ASTRA_OUTPUT_LIMITS if self.model in ASTRA_MODELS else _OUTPUT_LIMITS)[operation]
         payload = {"model": self.model, "store": False, "max_output_tokens": output_limit, "input": [{"role": "user", "content": content}],
                    "text": {"format": {"type": "json_schema", "name": operation, "strict": True,
                                        "schema": schema}}}
@@ -271,7 +312,7 @@ class Teacher:
             payload["service_tier"] = "default"
             if self.model == BUDGET_MODEL:
                 payload["reasoning"] = {"effort": "none"}
-        if self.model == ASTRA_MODEL:
+        if self.model in ASTRA_MODELS:
             if any("prompt_cache_breakpoint" in part for part in content):
                 raise ValueError("Astra teacher content must have no cache write breakpoints")
             payload["reasoning"] = {"effort": "low"}
@@ -279,7 +320,7 @@ class Teacher:
             payload["prompt_cache_options"] = {"mode": "explicit"}
         if official_astra:
             count = self._astra_count(key, payload, output_limit)
-            upper_bound = _astra_cost(min(count + 64, _ASTRA_CONTEXT), output_limit)
+            upper_bound = _astra_cost(min(count + 64, _ASTRA_CONTEXT), output_limit, self.model)
         else:
             context_limit, input_rate, output_rate = _billing_bounds(endpoint, self.model)
             upper_bound = _cost(context_limit, output_limit, input_rate, output_rate)
@@ -296,7 +337,7 @@ class Teacher:
             raise BudgetError("Unconfirmed response model or service tier; reservation retained")
         usage = body.get("usage") or {}
         input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
-        actual = (_astra_cost(input_tokens, output_tokens) if official_astra else
+        actual = (_astra_cost(input_tokens, output_tokens, self.model) if official_astra else
                   _cost(input_tokens, output_tokens, input_rate, output_rate))
         self.budget.settle(reservation, actual, usage=usage)
         if body.get("status") != "completed":
@@ -307,10 +348,50 @@ class Teacher:
             raise ValueError("Teacher returned no structured output")
         return json.loads("".join(p["text"] for p in parts))
 
-    def build_menu(self, main_command):
+    def _require_live_relay(self):
+        if not self.queued:
+            return
+        queue = Path(os.environ["RSI_TEACHER_QUEUE"])
+        token = os.environ.get("RSI_PRE_SUBMIT_ATTEMPT", "")
+        supervised = re.fullmatch("[0-9a-f]{32}", token) is not None
+        deadline = time.monotonic() + (120 if supervised else 0)
+        while True:
+            if (queue / "stop").exists() or (queue / "paused.json").exists():
+                raise BudgetError("V2 教师队列已停止或费用待核对")
+            try:
+                heartbeat = read_json(queue / "heartbeat.json")
+            except FileNotFoundError:
+                heartbeat = None
+            if heartbeat is not None:
+                if (heartbeat["model"] != self.model
+                        or heartbeat["decision_backend"] != {"api": DECISION_API, "model": DECISION_MODEL}):
+                    raise ValueError("V2 教师身份与正式协议不符")
+                if supervised:
+                    budget = heartbeat["budget"]
+                    if (budget["blocked"] or budget["reserved_microusd"] or budget["remaining_microusd"] <= 0
+                            or budget["ledger_id"] != (queue.parent / "ledger.sha256").read_text().strip()):
+                        raise BudgetError("V2 教师额度不足、账本未结算或身份不符")
+                age = time.time() - heartbeat["time"]
+                if age < 0:
+                    raise ValueError("V2 教师心跳时间位于未来")
+                if age < 90:
+                    return
+            if time.monotonic() >= deadline:
+                if supervised:
+                    write_json(self.root / "pre-submit" / (token + ".json"),
+                               {"attempt": token, "reason": "heartbeat_unavailable_before_queue",
+                                "submitted": False, "time": time.time()})
+                raise ConnectionError("V2 教师提交前缺少有效心跳，本次调用尚未进入队列")
+            time.sleep(2)
+
+    def build_menu(self, main_command, *, semantic_guard="auto"):
         if not isinstance(main_command, str) or not main_command.strip():
             raise ValueError("The main command must be nonempty text")
-        key = digest(main_command)
+        if semantic_guard == "auto":
+            semantic_guard = left_bowl.GUARD if main_command == left_bowl.MAIN else None
+        if semantic_guard is not None and (semantic_guard != left_bowl.GUARD or main_command != left_bowl.MAIN):
+            raise ValueError("菜单语义合同与任务不符")
+        key = digest([semantic_guard, main_command, self.model]) if semantic_guard else digest(main_command)
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
@@ -318,11 +399,23 @@ class Teacher:
                 menu = saved["menu"]
                 if saved.get("version") != digest(menu) or menu.get("MAIN") != main_command:
                     raise ValueError("Cached task menu differs from its frozen version")
+                if semantic_guard:
+                    left_bowl.check_menu(main_command, menu)
                 return menu
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
-            prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
-                      "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
-                      "保留目标对象与位置。不要返回 MAIN。主命令：\n" + main_command)
+            prompt = ("请将主命令拆成可单独执行、能观察到完成的英文祈使句。每项都必须独立表述其操作对象。"
+                      "把主命令中区分同类物体的颜色、初始方位、名称，以及目的地和空间关系原样带到每个相关阶段。"
+                      "移动后仍以初始身份指代同一物体。展开 it、the object 一类代词；不要增加其他对象、目标或动作。"
+                      "逐项检查：如果给同场景中的另一物体执行后也能满足这条指令，重写使对象唯一。"
+                      "使用大写 ASCII 下划线标识，不返回 MAIN。主命令：\n" + main_command)
+            if semantic_guard:
+                schema = _object(subtasks=_array(_object(subtask_id=_choice(left_bowl.COMMANDS),
+                                                         instruction=_choice(left_bowl.COMMANDS.values()))))
+                prompt += ("\n该场景有两只黑碗，固定目标是初始左碗，初始右碗是干扰物。"
+                           "按先拿起、再将同一只碗放入托盘的顺序，逐字返回以下两对 ID 和独立指令：\n"
+                           + json.dumps(left_bowl.COMMANDS, ensure_ascii=False))
+            if semantic_guard:
+                self._require_live_relay()
             answer = self.request("menu", [_text(prompt)], schema)
             if not isinstance(answer, dict) or set(answer) != {"subtasks"} or not isinstance(answer["subtasks"], list):
                 raise ValueError("Invalid task menu")
@@ -335,11 +428,13 @@ class Teacher:
                         or identity in menu or not isinstance(command, str) or not command.strip()):
                     raise ValueError("Invalid or duplicate menu entry")
                 menu[identity] = command.strip()
+            if semantic_guard:
+                left_bowl.check_menu(main_command, menu)
             write_json(path, {"main_command": main_command, "menu": menu, "model": self.model,
                               "version": digest(menu)})
             return menu
 
-    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step):
+    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step, initial_reference=None):
         if menu.get("MAIN") != main_command or previous_id not in menu:
             raise ValueError("Decision and menu belong to different tasks")
         state = np.asarray(observation["state"], dtype=np.float32)
@@ -347,15 +442,29 @@ class Teacher:
             raise ValueError("Expected a finite 8-dimensional LIBERO state")
         context = {"main": main_command, "previous_id": previous_id,
                    "step": step, "robot_state": state.tolist()}
-        image = _panel(observation)
-        key = digest([DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)])
-        signature = digest([context, hashlib.sha256(image["image_url"].encode("ascii")).hexdigest()])
+        guarded = main_command == left_bowl.MAIN and menu == {"MAIN": left_bowl.MAIN, **left_bowl.COMMANDS}
+        identity = [DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)]
+        images = []
+        if guarded:
+            if not isinstance(initial_reference, dict) or initial_reference.get("type") != "input_image":
+                raise ValueError("左碗任务缺少初始目标参照")
+            context["guidance"] = ("第一张是回合开始时的固定相机。绿色空心框标出该任务的目标黑碗。"
+                                   "指令中的 left 是任务定义的方位，目标在相机中的身份以初始框为准。"
+                                   "第二张是当前双视角：左半固定、右半腕部。追踪最初被标出的那只碗。"
+                                   "仅当它已被夹持并抬起时选择放置；尚未拿起时可选拿取。无法判断时选 MAIN。")
+            images.append(initial_reference)
+            identity.append(REFERENCE_PROTOCOL)
+        images.append(_panel(observation))
+        key = digest(identity)
+        signature = digest([context, *(hashlib.sha256(im["image_url"].encode("ascii")).hexdigest() for im in images)])
         path = self.root / "decisions" / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
                 record = read_json(path)
                 if record["input_hash"] != signature:
                     raise ValueError("Conflicting replay of an existing decision")
+                if guarded and record["failure"]:
+                    raise RuntimeError("V2 在线教师回执失败：" + record["failure"])
                 return record["id"]
             local_only = len(menu) == 1 or len(menu) > 255
             chosen, failure = "MAIN", None
@@ -363,7 +472,9 @@ class Teacher:
                 failure = "TooManyChoices"
             elif not local_only:
                 try:
-                    result = self.request("decision", [_text(json.dumps(context, ensure_ascii=False)), image], menu)
+                    if guarded:
+                        self._require_live_relay()
+                    result = self.request("decision", [_text(json.dumps(context, ensure_ascii=False)), *images], menu)
                     if not isinstance(result, dict) or set(result) != {"subtask_id"} or result["subtask_id"] not in menu:
                         raise ValueError("Invalid decision")
                     chosen = result["subtask_id"]
@@ -372,8 +483,46 @@ class Teacher:
             write_json(path, {"episode": episode_id, "step": step, "menu_version": digest(menu),
                               "input_hash": signature, "id": chosen, "failure": failure,
                               "api": DECISION_API, "model": None if local_only else DECISION_MODEL,
-                              "local_only": local_only})
+                              "local_only": local_only, **({"reference_protocol": REFERENCE_PROTOCOL} if guarded else {})})
+            if guarded and failure:
+                raise RuntimeError("V2 在线教师未返回有效选令：" + failure)
             return chosen
+
+    def review_candidates(self, reader, candidates, menu, *, target_pixel=None):
+        """对最多三个模拟器候选作独立视觉复核。拒绝或不确定的候选不产生辅助窗口。"""
+        items = {f"C{i}": event for i, event in enumerate(candidates)}
+        if not 1 <= len(items) <= 3:
+            raise ValueError("视觉复核要求 1 到 3 个候选")
+        # 先保证每个候选的端点和回合初始左碗在场，再补充动作中点。
+        steps = {0, *(p[k] for p in candidates for k in ("start", "end"))}
+        for p in candidates:
+            if len(steps) < 8:
+                steps.add((p["start"] + p["end"]) // 2)
+        if target_pixel is None:
+            target_pixel = reader.record.get("semantic", {}).get("initial_target_pixel")
+        prompt = ("独立核查机器人轨迹。每幅面板左半是固定相机，右半是腕相机。在第一幅固定相机中，"
+                  "绿色空心框标出主任务唯一指定的黑碗。英文主命令中的 left 使用任务的方位参照，"
+                  "相机拍摄方向可能相反，请以首帧框定的物体为准。后续画面没有标记，不预设这只碗已移动。"
+                  "根据画面追踪这只碗的身份，检查每个候选的起始至结束是否真实执行并完成相应英文指令。"
+                  "抓取要求目标已被夹住且抬离桌面；放置要求同一只目标碗进入托盘。"
+                  "对象身份、动作或结果不能确认时不要接受。只返回确信完成的候选编号，也可返回空数组。\n"
+                  + json.dumps({"main": menu["MAIN"], "candidates": {
+                      key: {**event, "instruction": menu[event["subtask_id"]]} for key, event in items.items()
+                  }}, ensure_ascii=False))
+        content = [_text(prompt)]
+        for step in sorted(steps):
+            obs = reader.observation(step)
+            if step == 0:
+                obs = {**obs, "image": mark_initial_target(obs["image"], target_pixel)}
+            content.extend([_text(f"control_step={step}"), _panel(obs)])
+        self._require_live_relay()
+        answer = self.request("annotate", content, _object(approved=_array(_choice(items))))
+        if not isinstance(answer, dict) or set(answer) != {"approved"} or not isinstance(answer["approved"], list):
+            raise ValueError("Astra 复核字段不符")
+        ids = answer["approved"]
+        if not all(isinstance(k, str) and k in items for k in ids) or len(set(ids)) != len(ids):
+            raise ValueError("Astra 复核返回无效候选编号")
+        return {"approved": ids, "frame_steps": sorted(steps), "reference_protocol": REFERENCE_PROTOCOL}
 
     def annotate(self, numbered_frames, main_command, menu):
         if menu.get("MAIN") != main_command:

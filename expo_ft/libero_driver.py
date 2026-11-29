@@ -24,6 +24,7 @@ def collect_episode(
     decide=None,
     archive=None,
     reset_id=None,
+    semantic_guard=None,
 ):
     """Execute actual controls. env emits o(t+1), reward(t) and the two terminal flags."""
     if replan_steps < 1 or budget < 1:
@@ -33,19 +34,40 @@ def collect_episode(
     menu = {"MAIN": main} if menu is None else menu
     if menu["MAIN"] != main:
         raise ValueError("Menu belongs to a different LIBERO task")
+    guard = target_pixel = None
+    decision_context = {}
+    if semantic_guard is not None:
+        from expo_ft.subtasks import left_bowl
+        if semantic_guard != left_bowl.GUARD:
+            raise ValueError(f"未知语义校验器：{semantic_guard}")
+        if decide or archive:
+            left_bowl.check_menu(main, menu)
+        guard = left_bowl.LeftBowlGuard(env)
+        guard.observe(obs)
+        if decide or archive:
+            from expo_ft.subtasks.bowl_reference import project_target
+            from expo_ft.subtasks.teacher import initial_reference
+            target_pixel = project_target(env, obs["image"].shape)
+            if decide:
+                decision_context["initial_reference"] = initial_reference(obs["image"], target_pixel)
+    staged = []
     writer = archive.begin(episode_id, obs) if archive is not None else None
     active = "MAIN"
     steps = blocks = 0
     decisions = []
     terminated = truncated = False
     while steps < budget and not (terminated or truncated):
-        if decide is not None and blocks and blocks % 5 == 0:
-            active = decide(obs, main, active, menu, episode_id=episode_id, step=steps)
-            decisions.append({"step": steps, "id": active})
+        if decide is not None and steps and steps % (5 * replan_steps) == 0 and not (guard and guard.rejections):
+            active = decide(obs, main, active, menu, episode_id=episode_id, step=steps, **decision_context)
+            proposed_id = active
+            active = guard.command(active) if guard else active
+            decisions.append({"step": steps, "id": active, **({"proposed_id": proposed_id} if guard else {})})
         plan = np.asarray(sample({**obs, "prompt": menu[active]}))
         if plan.ndim != 2 or plan.shape[1] != 7 or len(plan) < replan_steps:
             raise ValueError(f"Invalid action plan shape {plan.shape}")
-        for proposed in plan[:replan_steps]:
+        # 中途切换阶段会提前重规划，仍保留既定的在线选令控制步。
+        stride = min(replan_steps, 5 * replan_steps - steps % (5 * replan_steps))
+        for proposed in plan[:stride]:
             if not np.isfinite(proposed).all():
                 raise ValueError("Non-finite control")
             action = np.clip(proposed, -1, 1).astype(np.float32)
@@ -54,7 +76,10 @@ def collect_episode(
             steps += 1
             ended = bool(terminated or truncated)
             # Treat a final mid-episode budget boundary as a truncation in replay.
-            record(
+            if guard:
+                guard.observe(obs, success=bool(terminated and reward > 0))
+            store_row = staged.append if guard else record
+            store_row(
                 dict(
                     observations=replay_obs,
                     actions=action,
@@ -68,14 +93,25 @@ def collect_episode(
                 writer.append(action, obs, float(reward), ended, float(not terminated), active, blocks)
             if ended or steps == budget:
                 break
+            if guard and active != "MAIN" and guard.command(active) != active:
+                # 当前动作块剩余部分已经过期。下一次推理以 MAIN 发起。
+                active = "MAIN"
+                break
         blocks += 1
     complete = bool(terminated or truncated)
+    verdict = guard.verdict(complete) if guard else None
     if writer is not None:
+        if guard:
+            writer.set_semantic_evidence(verdict, guard.frames, target_pixel)
         if complete:
             writer.seal()
         else:
             writer.save_partial()
+    if guard and verdict["accepted"]:
+        for row in staged:
+            record(row)
     return dict(
+        **({"semantic": verdict} if guard else {}),
         episode=episode_id,
         steps=steps,
         complete=complete,
@@ -251,6 +287,30 @@ def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=Fals
     )
 
 
+def evaluate_heldout(agent, tasks, flags, *, sft_only=False):
+    configured = getattr(flags, "libero_eval_seeds", ())
+    if not configured:
+        return evaluate(agent, tasks, flags.libero_eval_episodes, flags.seed,
+                        flags.replan_steps, "test", sft_only=sft_only)
+    seeds = [int(x) for x in configured]
+    if len(seeds) != len(set(seeds)) or any(s < 0 or s >= 2**32 for s in seeds):
+        raise ValueError("终测种子须为互不重复的 uint32 整数")
+    trials = {t.id: [] for t in tasks}
+    for seed in seeds:
+        result = evaluate(agent, tasks, flags.libero_eval_episodes, seed,
+                          flags.replan_steps, "test", sft_only=sft_only)
+        for task, rows in result["tasks"].items():
+            trials[task].extend(dict(row, eval_seed=seed) for row in rows["trials"])
+    summaries = {}
+    for task, rows in trials.items():
+        successes = sum(r["success"] for r in rows)
+        summaries[task] = dict(trials=rows, episodes=len(rows), successes=successes,
+                               initial_states=len({r["init_id"] for r in rows}),
+                               success_rate=successes / len(rows))
+    return dict(tasks=summaries, seeds=seeds, sft_only=sft_only, split="test", teacher_calls=0,
+                macro_success_rate=float(np.mean([s["success_rate"] for s in summaries.values()])))
+
+
 def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_dir, start_step):
     """LIBERO synchronous host loop. All task episodes update the same EXPOLearner."""
     import jax
@@ -263,15 +323,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     if getattr(flags, "libero_sft_only", False):
         write_json(
             out / "sft-evaluation.json",
-            evaluate(
-                agent,
-                tasks,
-                flags.libero_eval_episodes,
-                flags.seed,
-                flags.replan_steps,
-                "test",
-                sft_only=True,
-            ),
+            evaluate_heldout(agent, tasks, flags, sft_only=True),
         )
         return
     resume_file = out / f"host-{start_step}.json"
@@ -314,6 +366,9 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         versions=[None for _ in tasks],
         settings=settings,
     )
+    guarded = any(getattr(t.config, "semantic_guard", None) for t in tasks)
+    if guarded:
+        state["replay_steps"] = 0
     aux_rng = np.random.default_rng(flags.seed + 43)
     if start_step:
         state = json.loads(resume_file.read_text())
@@ -332,7 +387,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             raise ValueError("Evaluation-only requires a restored trained checkpoint")
         write_json(
             out / "evaluation.json",
-            evaluate(agent, tasks, flags.libero_eval_episodes, flags.seed, flags.replan_steps, "test"),
+            evaluate_heldout(agent, tasks, flags),
         )
         return
     if flags.decision_enabled:
@@ -365,17 +420,19 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     else:
         write_json(
             out / "sft-baseline.json",
-            evaluate(agent, tasks, 1, flags.seed, flags.replan_steps, "train", sft_only=True),
+            evaluate(agent, tasks, getattr(flags, "libero_selfcheck_episodes", 1),
+                     flags.seed, flags.replan_steps, "train", sft_only=True),
         )
     enabled = flags.decision_enabled or flags.hindsight_enabled
     teacher = Teacher(root=out) if enabled else None
     menus, archives = [], []
     for i, task in enumerate(tasks):
-        menu = teacher.build_menu(task.main_command) if enabled else {"MAIN": task.main_command}
+        semantic_guard = getattr(task.config, "semantic_guard", None)
+        menu = teacher.build_menu(task.main_command, semantic_guard=semantic_guard) if enabled else {"MAIN": task.main_command}
         menus.append(menu)
         archive = (
             EpisodeArchive(
-                out / "trajectories" / str(i), task.main_command, menu, horizon=agent.action_horizon
+                out / "trajectories" / str(i), task.main_command, menu, horizon=agent.action_horizon, semantic_guard=semantic_guard
             )
             if flags.hindsight_enabled
             else None
@@ -438,6 +495,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             state["updates"] += 1
             if flags.hindsight_enabled:
                 state["used_aux_windows"] = state.get("used_aux_windows", 0) + len(raw)
+                if raw and guarded:
+                    state.setdefault("first_aux_update", {"update": state["updates"], "step": state["step"]})
             # Surface numerical failures before treating a parameter update as complete.
             losses = {
                 k: float(v)
@@ -485,14 +544,18 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             return plan
 
         def record(row):
-            state["step"] += 1
-            state["attempted_since"] += 1
             row["observations"]["rsi_task_id"] = tid
             processor.insert_transition(row)
+            if guarded:
+                state["replay_steps"] += 1
             if flags.checkpoint_buffer:
-                save_replay_buffer_transition(out / "checkpoints", row, step=state["step"])
-            if flags.update_type == "step" and ep >= 10 and state["step"] >= flags.batch_size:
-                if flags.num_updates or state["step"] % flags.step_interval == 0:
+                replay_step = state["replay_steps"] if guarded else state["step"] + 1
+                save_replay_buffer_transition(out / "checkpoints", row, step=replay_step)
+            state["step"] += 1
+            state["attempted_since"] += 1
+            clock = state["replay_steps"] if guarded else state["step"]
+            if flags.update_type == "step" and ep >= 10 and clock >= flags.batch_size:
+                if flags.num_updates or clock % flags.step_interval == 0:
                     update(flags.num_updates or 1)
 
         try:
@@ -506,21 +569,26 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 menu=menus[tid],
                 decide=teacher.decision if flags.decision_enabled else None,
                 archive=archives[tid],
+                semantic_guard=getattr(task.config, "semantic_guard", None),
             )
         finally:
             env.close()
-        processor.on_episode_done(info["success"])
+        accepted = info.get("semantic", {}).get("accepted", True)
+        if not accepted:
+            # 隔离回合仅消耗交互预算，不推进任何更新时钟。
+            state["step"] += info["steps"]
+        processor.on_episode_done(info["success"] and accepted)
         state["episode"] += 1
-        if info["complete"]:
+        if info["complete"] and accepted:
             state["completed"][tid].append(episode_id)
         if flags.hindsight_enabled:
             if state["step"] == flags.max_steps:
                 for i, ids in enumerate(state["completed"]):
                     if ids:
                         publish(i)
-            elif info["complete"] and len(state["completed"][tid]) % flags.num_batch == 0:
+            elif info["complete"] and accepted and len(state["completed"][tid]) % flags.num_batch == 0:
                 publish(tid)
-        if info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
+        if accepted and info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
             if flags.update_type == "episode":
                 update(updates_due())
             elif flags.update_type == "batch":
@@ -530,6 +598,15 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                     state["eligible_episodes"] = 0
         elif ep < 10:
             state["attempted_since"] = 0
+        if guarded:
+            info["replay_steps"] = state["replay_steps"]
+            if flags.hindsight_enabled:
+                info["used_aux_windows"] = state.get("used_aux_windows", 0)
+            info["init_id"] = int(env.last_init_id)
+            info["env_seed"] = flags.seed + ep
+            info["replay_range_inclusive"] = (
+                [state["replay_steps"] - info["steps"] + 1, state["replay_steps"]] if accepted else None
+            )
         info.update(task=task.id, task_index=tid, step=state["step"], updates=state["updates"])
         with log_path.open("a") as log:
             log.write(json.dumps(info) + "\n")
@@ -552,7 +629,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         )
     write_json(
         out / "evaluation.json",
-        evaluate(agent, tasks, flags.libero_eval_episodes, flags.seed, flags.replan_steps, "test"),
+        evaluate_heldout(agent, tasks, flags),
     )
     decided = {"total": 0, "subcommand": 0, "fallback": {}}
     if flags.decision_enabled:
@@ -580,5 +657,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             k: state[k]
             for k in ("step", "episode", "updates", "settings", "versions", "labels", "last_losses")
         }
+        | ({"replay_steps": state["replay_steps"], "quarantined_steps": state["step"] - state["replay_steps"]}
+           if guarded else {})
+        | ({"first_aux_update": state.get("first_aux_update")} if guarded and flags.hindsight_enabled else {})
         | {"used_aux_windows": state.get("used_aux_windows", 0), "decisions": decided},
     )

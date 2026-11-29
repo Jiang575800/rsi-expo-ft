@@ -332,3 +332,86 @@ def test_local_server_routes_decision_with_direct_dispatch(tmp_path, monkeypatch
     local_teacher.serve(journal, "unused")
     assert replies == [{"id": identity, "value": {"subtask_id": "MAIN"}, **DECISIONS}]
     assert relay.read_json(journal / "ready.json").get("decision_backend") == DECISIONS
+
+
+def test_accounted_decision_retry_pins_one_new_digest_for_concurrent_callers(tmp_path, monkeypatch):
+    import concurrent.futures
+
+    monkeypatch.setattr(relay, "QUEUE", tmp_path)
+    monkeypatch.setenv("RSI_TEACHER_QUEUE", str(tmp_path))
+    image = {"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgoAAA=="}
+    inputs = {"operation": "decision", "content": [{"type": "input_text", "text": "pick up the left bowl"}, image, image],
+              "schema": {"MAIN": "place the bowl", "LEFT": "pick up the left bowl"}}
+    original = {**inputs, **DECISIONS}
+    original_id = digest(original)
+    authorized = f"Request reference: {original_id}/retry-1"
+    expected = {**original, "content": [*original["content"], {"type":"input_text", "text":authorized}]}
+    retry_id = digest(expected)
+    first = tmp_path / "responses" / (original_id + ".json")
+    old_error = {"id": original_id, "error": "unreconciled"}
+    relay.write_json(first, old_error)
+    archived = tmp_path / "accounted-at-bound" / (original_id + ".json")
+    relay.write_json(archived, {"cause_id":original_id, "error":"unreconciled", "time":time.time()-2})
+    marker = tmp_path / "accounted-retries" / (original_id + ".json")
+    monkeypatch.setenv("RSI_RETRY_ACCOUNTED_DECISION", "f" * 64)
+    with pytest.raises(BudgetError):
+        relay.queue_request(**inputs)
+    assert not marker.exists()
+    monkeypatch.setenv("RSI_RETRY_ACCOUNTED_DECISION", original_id)
+    relay.write_json(tmp_path/"heartbeat.json", {"time":time.time()-200,"decision_backend":DECISIONS,
+                                               "budget":{"reserved_microusd":0,"blocked":False,"remaining_microusd":1000000}})
+    with pytest.raises(BudgetError, match="尚未恢复"):
+        relay.queue_request(**inputs)
+    assert not marker.exists()
+    relay.write_json(tmp_path/"heartbeat.json", {"time":time.time(),"decision_backend":DECISIONS,
+                                               "budget":{"reserved_microusd":0,"blocked":False,"remaining_microusd":1000000}})
+    calls = []
+    def send(operation, content, schema):
+        calls.append((operation, content, schema))
+        return {"subtask_id":"LEFT"}
+    def worker():
+        request = tmp_path/"requests"/(retry_id+".json.gz")
+        for _ in range(300):
+            if request.exists():
+                break
+            time.sleep(.01)
+        env = relay.decode_envelope(request.read_bytes())
+        assert env["payload"] == expected and env["payload"]["content"][:-1] == original["content"]
+        receipt = relay.process_one(retry_id, env, tmp_path/"broker", send, Budget.initialize(tmp_path/"ledger"))
+        relay.write_json(tmp_path/"responses"/(retry_id+".json"),receipt)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        work = pool.submit(worker)
+        replies = [pool.submit(relay.queue_request, **inputs) for _ in range(4)]
+        work.result(timeout=6)
+        assert [future.result(timeout=6) for future in replies] == [{"subtask_id":"LEFT"}]*4
+    assert calls == [("decision", expected["content"], inputs["schema"])]
+    assert relay.read_json(marker) == {"operation":"decision","original":original_id,"retry":retry_id,"request_reference":authorized}
+    assert relay.read_json(first) == old_error and archived.is_file()
+    monkeypatch.setenv("RSI_RETRY_ACCOUNTED_DECISION", "f" * 64)
+    assert relay.queue_request(**inputs) == {"subtask_id":"LEFT"} and len(calls) == 1
+    monkeypatch.setenv("RSI_RETRY_ACCOUNTED_DECISION", original_id)
+    # 恢复出的试次自身再次出现未知回执并结账，原输入也不能产生第三个摘要。
+    new_error = {"id":retry_id,"error":"unreconciled"}
+    relay.write_json(tmp_path/"responses"/(retry_id+".json"),new_error)
+    relay.write_json(tmp_path/"accounted-at-bound"/(retry_id+".json"),{"cause_id":retry_id,"error":"unreconciled","time":time.time()})
+    with pytest.raises(BudgetError):
+        relay.queue_request(**inputs)
+    assert sorted(p.name for p in (tmp_path/"requests").glob("*.gz")) == [retry_id+".json.gz"]
+
+
+def test_opted_in_decision_keeps_historical_success_and_requires_matching_accounted_marker(tmp_path, monkeypatch):
+    monkeypatch.setattr(relay, "QUEUE", tmp_path)
+    monkeypatch.setenv("RSI_TEACHER_QUEUE", str(tmp_path))
+    data = {"operation":"decision","content":[{"type":"input_text","text":"existing"}],
+            "schema":{"MAIN":"task","PICK":"pick"}}
+    key = digest({**data, **DECISIONS})
+    monkeypatch.setenv("RSI_RETRY_ACCOUNTED_DECISION", key)
+    orig = tmp_path/"responses"/(key+".json")
+    relay.write_json(orig, {"id":key,"value":{"subtask_id":"MAIN"},**DECISIONS})
+    assert relay.queue_request(**data) == {"subtask_id":"MAIN"}
+    relay.write_json(orig, {"id":key,"error":"unreconciled"})
+    relay.write_json(tmp_path/"accounted-at-bound"/(key+".json"),
+                     {"cause_id":"0"*64,"error":"unreconciled","time":time.time()})
+    with pytest.raises(BudgetError):
+        relay.queue_request(**data)
+    assert (tmp_path/"paused.json").is_file() and not (tmp_path/"requests").exists()

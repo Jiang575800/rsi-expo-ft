@@ -8,7 +8,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from expo_ft.subtasks.budget import Budget, BudgetError, BudgetExceeded
-from expo_ft.subtasks.teacher import ASTRA_MODEL, AstraInputCountError, Teacher
+from expo_ft.subtasks.teacher import ASTRA_62_MODEL, ASTRA_MODEL, AstraInputCountError, Teacher
 
 
 def stream(data):
@@ -134,6 +134,15 @@ class AstraTeacherTests(unittest.TestCase):
         with patch.object(self.teacher._opener, "open") as send, self.assertRaises(ValueError):
             self.send()
         send.assert_not_called()
+
+    def test_62_astra_standard_short_and_long_context_billing(self):
+        self.teacher.model = ASTRA_62_MODEL
+        for tokens, input_rate, output_rate in [(272_000, 8, 40), (272_001, 16, 60)]:
+            before = self.budget.status()["spent_microusd"]
+            with patch.object(self.teacher._opener, "open",
+                              side_effect=[count(tokens), completed(tokens, 10, model=ASTRA_62_MODEL)]):
+                self.send("menu")
+            self.assertEqual(self.budget.status()["spent_microusd"] - before, tokens * input_rate + 10 * output_rate)
 
     def test_accounted_incomplete_output_and_unaccounted_missing_usage(self):
         with patch.object(self.teacher._opener, "open",

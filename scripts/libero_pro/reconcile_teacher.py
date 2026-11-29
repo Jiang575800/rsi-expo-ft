@@ -60,7 +60,9 @@ def queue_state(directory, identity, accounted, expected_hash):
         payload = envelope["payload"]
         fields = {"operation", "content", "schema"}
         # 历史 Responses 回执和新 Decisions 回执都由完整请求摘要关联，核账不会重新派发。
-        legacy = set(payload) == fields or (set(payload) == fields | {"model"} and payload["model"] == "gpt-6-astra")
+        legacy = set(payload) == fields or (
+            set(payload) == fields | {"model"} and payload["model"] in ("gpt-6-astra", "gpt-6.2-astra")
+        )
         decision = (set(payload) == fields | {"api", "model"} and payload["operation"] == "decision"
                     and payload["api"] == "/v1/decisions" and payload["model"] == "gpt-6-luna")
         if not (legacy or decision):
