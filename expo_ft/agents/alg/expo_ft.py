@@ -989,4 +989,6 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             actor_info = {**actor_info, **r_actor_info, **temp_info}
 
         critic_info = jax.tree_util.tree_map(lambda x: x[-1], critic_infos)
+        if "critic_loss" in critic_infos:
+            critic_info["mean_critic_loss"] = jnp.mean(critic_infos["critic_loss"])
         return new_agent, {**actor_info, **critic_info}

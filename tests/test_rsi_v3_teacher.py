@@ -1,3 +1,4 @@
+import json
 import time
 
 import numpy as np
@@ -5,6 +6,7 @@ import pytest
 
 from expo_ft.subtasks import Teacher, relay
 from expo_ft.subtasks.budget import BudgetError
+from expo_ft.subtasks.teacher import AstraInputCountError
 
 MODEL = "gpt-6.2-astra"
 MAIN = "Put the small red cup on the right behind the tall yellow box."
@@ -50,19 +52,178 @@ def test_menu_has_an_independent_audit_and_only_reuses_approved_cache(tmp_path):
     assert len(list(teacher.menu_dir.glob("*.json"))) == 1
 
 
-@pytest.mark.parametrize("rejection", [audit(False), {**audit(), "checks": audit()["checks"][:1]}])
-def test_lossy_or_incomplete_audit_cannot_freeze_menu(tmp_path, rejection):
-    commands = {**COMMANDS, "PLACE": "Put the small red cup in front of the tall yellow box."}
-    responses = iter([
-        {"subtasks": [{"subtask_id": key, "instruction": value} for key, value in commands.items()]},
-        rejection,
-    ])
+LOSSY = {**COMMANDS, "PLACE": "Put the small red cup in front of the tall yellow box."}
+INCOMPLETE = {**audit(), "checks": audit()["checks"][:1]}
+
+
+def candidate(commands):
+    return {"subtasks": [{"subtask_id": key, "instruction": value} for key, value in commands.items()]}
+
+
+def menu_trace(teacher):
+    trace, = (teacher.menu_dir / "audits").glob("*.json")
+    return json.loads(trace.read_text())
+
+
+@pytest.mark.parametrize("first_audit", [audit(False), INCOMPLETE])
+def test_menu_audit_retries_once_with_feedback_and_freezes_the_approved_candidate(tmp_path, first_audit):
+    semantic_rejection = first_audit == audit(False)
+    original = candidate(LOSSY if semantic_rejection else COMMANDS)
+    replies = iter([original, first_audit, *([candidate(COMMANDS)] if semantic_rejection else []), audit()])
+    requests = []
+
+    def respond(operation, content, schema):
+        requests.append((operation, content[0]["text"], schema))
+        return next(replies)
+
+    teacher = Teacher(tmp_path, model=MODEL, request=respond, v3_horizon=10)
+    assert teacher.build_menu(MAIN) == MENU
+    assert teacher.build_menu(MAIN) == MENU
+    assert [request[0] for request in requests] == ["menu"] * (4 if semantic_rejection else 3)
+    assert requests[1][1] != requests[-1][1]
+    assert all(command in requests[-1][1] for command in COMMANDS.values())
+    if semantic_rejection:
+        assert LOSSY["PLACE"] in requests[2][1]
+        assert first_audit["reason"] in requests[2][1]
+    else:
+        assert '"missing_subtask_ids": ["PLACE"]' in requests[-1][1]
+    trace = menu_trace(teacher)
+    assert trace["status"] == "approved"
+    assert trace["attempts"][0]["candidate"] == original
+    assert trace["attempts"][0]["audit"] == first_audit
+    assert trace["attempts"][1]["audit"] == audit()
+
+
+@pytest.mark.parametrize("mixed", [
+    {**INCOMPLETE, "complete": False, "reason": "Destination relation was lost."},
+    {**INCOMPLETE, "checks": [{**INCOMPLETE["checks"][0], "preserved": False, "reason": "Wrong initial side."}]},
+])
+def test_omission_with_explicit_semantic_objection_triggers_revision(tmp_path, mixed):
+    requests = []
+    replies = iter([candidate(LOSSY), mixed, candidate(COMMANDS), audit()])
+
+    def submit(operation, content, schema):
+        requests.append(content[0]["text"])
+        return next(replies)
+
+    teacher = Teacher(tmp_path, model=MODEL, request=submit, v3_horizon=10)
+    assert teacher.build_menu(MAIN) == MENU
+    assert len(requests) == 4
+    assert "修订" in requests[2]
+    assert '"missing_subtask_ids": ["PLACE"]' in requests[2]
+    assert menu_trace(teacher)["attempts"][0]["outcome"] == "semantic_rejection"
+
+
+@pytest.mark.parametrize("first_audit", [audit(False), INCOMPLETE])
+def test_second_failed_audit_is_terminal_even_after_reopening_teacher(tmp_path, first_audit):
+    semantic_rejection = first_audit == audit(False)
+    initial = candidate(LOSSY)
+    responses = iter([initial, first_audit, *([initial] if semantic_rejection else []), first_audit])
     teacher = Teacher(tmp_path, model=MODEL, request=lambda *args: next(responses), v3_horizon=10)
 
     with pytest.raises(ValueError, match="审核"):
         teacher.build_menu(MAIN)
     assert not list(teacher.menu_dir.glob("*.json"))
-    assert len(list((teacher.menu_dir / "rejected").glob("*.json"))) == 1
+    trace = menu_trace(teacher)
+    assert trace["status"] == "rejected"
+    assert len(trace["attempts"]) == 2
+    assert all(attempt["audit"] == first_audit for attempt in trace["attempts"])
+
+    reopened = Teacher(tmp_path, model=MODEL, request=lambda *args: pytest.fail("third attempt"), v3_horizon=10)
+    with pytest.raises(ValueError, match="审核"):
+        reopened.build_menu(MAIN)
+
+
+@pytest.mark.parametrize("error", [BudgetError("budget"), TimeoutError("relay"), AstraInputCountError("count")])
+def test_failed_api_call_does_not_trigger_menu_audit_retry(tmp_path, error):
+    calls = []
+
+    def respond(operation, content, schema):
+        calls.append(operation)
+        if len(calls) == 1:
+            return candidate(COMMANDS)
+        raise error
+
+    teacher = Teacher(tmp_path, model=MODEL, request=respond, v3_horizon=10)
+    with pytest.raises(type(error)):
+        teacher.build_menu(MAIN)
+    assert calls == ["menu", "menu"]
+    trace = menu_trace(teacher)
+    assert trace["status"] == "blocked"
+    assert trace["attempts"][0]["candidate"] == candidate(COMMANDS)
+
+
+def test_menu_retry_can_resume_a_previous_archived_rejection(tmp_path):
+    responses = iter([candidate(COMMANDS), audit()])
+    teacher = Teacher(tmp_path, model=MODEL, request=lambda *args: next(responses), v3_horizon=10)
+    previous_menu = {"MAIN": MAIN, **LOSSY}
+    previous = {
+        "main_command": MAIN, "menu": previous_menu, "model": MODEL, "version": relay.digest(previous_menu),
+        "contract": "rsi-v3-menu-1", "subtask_order": [*LOSSY], "audit": audit(False),
+    }
+    archived = teacher.menu_dir / "rejected" / (relay.digest(previous) + ".json")
+    relay.write_json(archived, previous)
+    assert teacher.build_menu(MAIN) == MENU
+    assert json.loads(archived.read_text()) == previous
+    assert menu_trace(teacher)["attempts"][0]["audit"] == audit(False)
+
+
+def test_repeated_old_rejections_use_a_reproducible_archive_choice(tmp_path):
+    responses = iter([candidate(COMMANDS), audit()])
+    teacher = Teacher(tmp_path, model=MODEL, request=lambda *args: next(responses), v3_horizon=10)
+    archives = {}
+    for suffix in ("first", "second"):
+        menu = {"MAIN": MAIN, **LOSSY, "PLACE": LOSSY["PLACE"] + f" ({suffix})"}
+        previous = {
+            "main_command": MAIN, "menu": menu, "model": MODEL, "version": relay.digest(menu),
+            "contract": "rsi-v3-menu-1", "subtask_order": list(LOSSY), "audit": audit(False),
+        }
+        archive = relay.digest(previous) + ".json"
+        relay.write_json(teacher.menu_dir / "rejected" / archive, previous)
+        archives[archive] = menu
+    assert teacher.build_menu(MAIN) == MENU
+    chosen = min(archives)
+    attempt = menu_trace(teacher)["attempts"][0]
+    assert attempt["archive"] == chosen
+    assert attempt["candidate"] == candidate({k: v for k, v in archives[chosen].items() if k != "MAIN"})
+
+
+def test_old_approved_menu_cache_can_be_reused_without_new_model_calls(tmp_path):
+    teacher = Teacher(tmp_path, model=MODEL, request=lambda *args: pytest.fail("unused"), v3_horizon=10)
+    cache = teacher.menu_dir / (relay.digest(["rsi-v3-menu-1", MODEL, MAIN]) + ".json")
+    relay.write_json(cache, {
+        "main_command": MAIN, "menu": MENU, "model": MODEL, "version": relay.digest(MENU),
+        "contract": "rsi-v3-menu-1", "subtask_order": list(COMMANDS), "audit": audit(),
+    })
+    assert teacher.build_menu(MAIN) == MENU
+
+
+def test_explicit_queue_resume_reuses_the_same_pending_revision_request(tmp_path, monkeypatch):
+    monkeypatch.setenv("RSI_TEACHER_QUEUE", str(tmp_path / "queue"))
+    monkeypatch.setenv("RSI_TEACHER_MODEL", MODEL)
+    requests = []
+    replies = [candidate(LOSSY), audit(False), None, candidate(COMMANDS), audit()]
+
+    def submit(operation, content, schema, *, require_live):
+        assert operation == "menu" and require_live
+        requests.append(relay.digest([operation, content, schema]))
+        reply = replies.pop(0)
+        if reply is None:
+            raise TimeoutError("relay")
+        return reply
+
+    monkeypatch.setattr(relay, "queue_request", submit)
+    teacher = Teacher(tmp_path, model=MODEL, v3_horizon=10)
+    with pytest.raises(TimeoutError):
+        teacher.build_menu(MAIN)
+    assert len(requests) == 3
+    assert menu_trace(teacher)["status"] == "blocked"
+    reopened = Teacher(tmp_path, model=MODEL, v3_horizon=10)
+    assert reopened.build_menu(MAIN) == MENU
+    assert not replies
+    assert requests[2] == requests[3]
+    assert len(set(requests)) == 4
+    assert menu_trace(reopened)["status"] == "approved"
 
 
 def event(start, end, **changes):

@@ -199,12 +199,19 @@ def validate_v3_run(flags, tasks):
         return
     if flags.num_data != 30:
         raise ValueError("第三版在线回放须用所列 30 条示范初始化")
-    if (flags.update_type, flags.step_interval, flags.num_updates, flags.libero_update_budget) != ("step", 40, 0, 0):
-        raise ValueError("第三版每累计 40 个环境控制步进行一次更新")
-    if (flags.batch_size, flags.utd_ratio) != (64, 1):
-        raise ValueError("第三版每次更新使用 64 条主任务回放和 64 条主任务行为克隆样本")
-    if flags.max_steps < flags.step_interval:
-        raise ValueError("第三版在线采集预算不足 40 个控制步")
+    if (flags.update_type != "episode" or type(flags.num_updates) is not int or flags.num_updates < 1
+            or flags.num_batch != 1 or flags.libero_update_budget != 0):
+        raise ValueError("第三版在每个完整回合结束后按任务配置执行固定次数的外层更新")
+    if (flags.batch_size, flags.utd_ratio) != (64, 20):
+        raise ValueError("第三版每次外层更新使用 20 个 64 样本的价值小批次，以及 64 个主任务行为克隆窗口")
+    if flags.sub_batch_size != 16:
+        raise ValueError("第三版附加批量须设为 16")
+    if flags.hindsight_enabled and (not np.isfinite(flags.lambda_sub) or flags.lambda_sub <= 0):
+        raise ValueError("启用轮末重标注时，第三版辅助损失权重须为有限正数")
+    if flags.max_steps < 1 or getattr(flags.config, "pi05_actor_warmup_steps", -1) != 0:
+        raise ValueError("第三版须指定正数在线采集预算，并关闭在线 actor 学习率预热")
+    if flags.config.n_edit_samples < 1:
+        raise ValueError("第三版须启用 EXPO-FT 动作编辑器和温度更新")
 
 
 def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=False, env_factory=None):
@@ -338,6 +345,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         step_interval=flags.step_interval,
     )
     if experiment_v3:
+        settings.pop("step_interval")
         settings.update(experiment_version=3, pi05_lora=getattr(flags.config, "pi05_lora", False))
     state = dict(
         step=0,
@@ -350,6 +358,9 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         versions=[None for _ in tasks],
         settings=settings,
     )
+    if experiment_v3:
+        state.update(used_critic_samples=0, used_main_windows=0, used_aux_windows=0, last_losses={},
+                     optimizer_updates=dict(critic=0, actor=0, editor=0, temperature=0))
     aux_rng = np.random.default_rng(flags.seed + 43)
     if start_step:
         state = json.loads(resume_file.read_text())
@@ -436,6 +447,10 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         state["versions"][i] = report["version"]
         state["labels"][tasks[i].id] = report
 
+    def optimizer_steps(learner):
+        return jax.device_get(dict(critic=learner.critic.step, actor=learner.actor_train_state.step,
+                                   editor=learner.edit_actor.step, temperature=learner.temp.step))
+
     def update(count):
         nonlocal agent, combine_rng
         if update_budget:
@@ -446,9 +461,10 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 raise RuntimeError(
                     "Success replay unexpectedly empty; verify the loaded main-command demonstrations"
                 )
-            if experiment_v3 and (len(batch["actions"]) != flags.batch_size
+            if experiment_v3 and (len(batch["actions"]) != flags.batch_size * flags.utd_ratio
                                   or len(main["actions"]) != flags.batch_size):
                 raise RuntimeError("第三版更新未取得一整批主任务回放与行为克隆样本")
+            steps_before = optimizer_steps(agent) if experiment_v3 else None
             raw = []
             available = [
                 archive for archive in archives if archive is not None and archive.window_count
@@ -483,12 +499,6 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 )
             else:
                 agent, metrics = agent.update(agent, batch, flags.utd_ratio, main)
-            state["updates"] += 1
-            if experiment_v3:
-                state["used_critic_samples"] = state.get("used_critic_samples", 0) + len(batch["actions"])
-                state["used_main_windows"] = state.get("used_main_windows", 0) + len(main["actions"])
-            if flags.hindsight_enabled:
-                state["used_aux_windows"] = state.get("used_aux_windows", 0) + len(raw)
             # Surface numerical failures before treating a parameter update as complete.
             losses = {
                 k: float(v)
@@ -497,6 +507,17 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             }
             if not all(np.isfinite(v) for v in losses.values()):
                 raise FloatingPointError(f"Non-finite training loss at step {state['step']}: {losses}")
+            if experiment_v3:
+                completed = {k: int(v) - int(steps_before[k]) for k, v in optimizer_steps(agent).items()}
+                if completed != dict(critic=flags.utd_ratio, actor=1, editor=1, temperature=1):
+                    raise RuntimeError(f"第三版优化器步数不符合协议：{completed}")
+                for name, steps in completed.items():
+                    state["optimizer_updates"][name] += steps
+                state["used_critic_samples"] += len(batch["actions"])
+                state["used_main_windows"] += len(main["actions"])
+            if flags.hindsight_enabled:
+                state["used_aux_windows"] = state.get("used_aux_windows", 0) + len(raw)
+            state["updates"] += 1
             state["last_losses"] = losses
 
     def updates_due():
@@ -537,15 +558,13 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
 
         def record(row):
             state["step"] += 1
-            state["attempted_since"] += 1
+            if not experiment_v3:
+                state["attempted_since"] += 1
             row["observations"]["rsi_task_id"] = tid
             processor.insert_transition(row)
             if flags.checkpoint_buffer:
                 save_replay_buffer_transition(out / "checkpoints", row, step=state["step"])
-            if experiment_v3:
-                if state["step"] % flags.step_interval == 0:
-                    update(1)
-            elif flags.update_type == "step" and ep >= 10 and state["step"] >= flags.batch_size:
+            if not experiment_v3 and flags.update_type == "step" and ep >= 10 and state["step"] >= flags.batch_size:
                 if flags.num_updates or state["step"] % flags.step_interval == 0:
                     update(flags.num_updates or 1)
 
@@ -568,13 +587,19 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         if info["complete"]:
             state["completed"][tid].append(episode_id)
         if flags.hindsight_enabled:
-            if state["step"] == flags.max_steps:
+            if experiment_v3:
+                if info["complete"]:
+                    publish(tid)
+            elif state["step"] == flags.max_steps:
                 for i, ids in enumerate(state["completed"]):
                     if ids:
                         publish(i)
             elif info["complete"] and len(state["completed"][tid]) % flags.num_batch == 0:
                 publish(tid)
-        if not experiment_v3 and info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
+        if experiment_v3:
+            if info["complete"]:
+                update(flags.num_updates)
+        elif info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
             if flags.update_type == "episode":
                 update(updates_due())
             elif flags.update_type == "batch":
@@ -582,12 +607,12 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 if state["eligible_episodes"] >= flags.num_batch:
                     update(updates_due())
                     state["eligible_episodes"] = 0
-        elif not experiment_v3 and ep < 10:
+        elif ep < 10:
             state["attempted_since"] = 0
         info.update(task=task.id, task_index=tid, step=state["step"], updates=state["updates"])
         if experiment_v3:
-            info.update({key: state.get(key, 0) for key in (
-                "used_critic_samples", "used_main_windows", "used_aux_windows",
+            info.update({key: state[key] for key in (
+                "used_critic_samples", "used_main_windows", "used_aux_windows", "optimizer_updates",
             )})
         with log_path.open("a") as log:
             log.write(json.dumps(info) + "\n")
@@ -600,9 +625,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         ):
             state["last_save"] = state["step"]
             checkpoint()
-    if not state["updates"]:
-        if experiment_v3:
-            raise RuntimeError("第三版在线采集预算不足 40 个控制步")
+    if not experiment_v3 and not state["updates"]:
         raise RuntimeError(
             "No online updates occurred. Increase interaction budget beyond the EXPO-FT learner warm-up."
         )
@@ -634,12 +657,14 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             if receipt["failure"]:
                 by_reason = decided["fallback"]
                 by_reason[receipt["failure"]] = by_reason.get(receipt["failure"], 0) + 1
-    write_json(
-        out / "training-summary.json",
-        {
-            k: state[k]
-            for k in ("step", "episode", "updates", "settings", "versions", "labels", "last_losses")
-        }
-        | {k: state[k] for k in ("used_critic_samples", "used_main_windows") if k in state}
-        | {"used_aux_windows": state.get("used_aux_windows", 0), "decisions": decided},
-    )
+    summary = {key: state[key] for key in ("step", "episode", "updates", "settings", "versions", "labels", "last_losses")}
+    summary.update(used_aux_windows=state.get("used_aux_windows", 0), decisions=decided)
+    if experiment_v3:
+        summary.update(
+            completed_episodes=sum(map(len, state["completed"])),
+            env_steps_per_outer_update=state["step"] / state["updates"] if state["updates"] else None,
+            used_critic_samples=state["used_critic_samples"],
+            used_main_windows=state["used_main_windows"],
+            optimizer_updates=state["optimizer_updates"],
+        )
+    write_json(out / "training-summary.json", summary)

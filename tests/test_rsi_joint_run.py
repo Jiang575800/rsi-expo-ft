@@ -59,6 +59,7 @@ class TableEnv:
 
 class TinyNetwork(struct.PyTreeNode):
     params: dict
+    step: int = 0
 
 
 class JointHarness(ActorHarness):
@@ -69,6 +70,21 @@ class JointHarness(ActorHarness):
     edit_actor: TinyNetwork | None = None
     batch_encoder: TinyNetwork | None = None
     temp: TinyNetwork | None = None
+    expected_critic_batch: int | None = struct.field(pytree_node=False, default=None)
+
+    def update_critic(self, batch):
+        if self.expected_critic_batch is not None:
+            assert batch["actions"].shape[0] == self.expected_critic_batch
+        agent, info = super().update_critic(batch)
+        return agent.replace(critic=self.critic.replace(step=self.critic.step + 1)), info
+
+    def update_edit_actor(self, batch):
+        agent, info = super().update_edit_actor(batch)
+        return agent.replace(edit_actor=self.edit_actor.replace(step=self.edit_actor.step + 1)), info
+
+    def update_temperature(self, entropy):
+        agent, info = super().update_temperature(entropy)
+        return agent.replace(temp=self.temp.replace(step=self.temp.step + 1)), info
 
     def sample_actions(self, obs, *, only_base_actions=False):
         step = int(self.actor_train_state.step)
@@ -89,7 +105,7 @@ def encode(row):
             "tokenized_prompt_mask": np.ones(1, bool)}
 
 
-def components(device_count, *, batch_size=None, utd_ratio=2, critic_task_count=2):
+def components(device_count, *, batch_size=None, utd_ratio=2, critic_task_count=2, queue_size=3):
     base = learner(device_count)
     actor = base.actor
     actor.calls = []
@@ -109,7 +125,7 @@ def components(device_count, *, batch_size=None, utd_ratio=2, critic_task_count=
     shared = shared.replace(actor_train_state=jax.device_put(shared.actor_train_state, replicated),
                             target_actor_params=jax.device_put(shared.target_actor_params, replicated))
     processor = BatchProcessor(replay, None, base.data_sharding, batch_size or max(4, 2 * device_count),
-                               utd_ratio, 0., True, False)
+                               utd_ratio, 0., True, False, queue_size=queue_size)
     return shared, processor
 
 
@@ -118,7 +134,10 @@ def read(path):
 
 
 class JointRunTests(unittest.TestCase):
-    def test_v3_full_main_batch_and_extra_auxiliary_batch_through_compiled_learner(self):
+    def test_v3_trains_twenty_critic_minibatches_per_outer_update(self):
+        self.run_v3_case(1)
+
+    def run_v3_case(self, device_count):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "task.json"
@@ -130,11 +149,12 @@ class JointRunTests(unittest.TestCase):
                 libero_experiment_v3=True, libero_manifest=manifest, seed=7,
                 config=SimpleNamespace(pi05_weight_loader_path="toy", pi05_config_name="toy", pi05_lora=True),
                 replan_steps=1, decision_enabled=False, hindsight_enabled=True, lambda_sub=1.0,
-                batch_size=64, utd_ratio=1, sub_batch_size=16, num_batch=1, update_type="step",
-                num_updates=0, step_interval=40, libero_eval_only=False, libero_eval_episodes=1,
+                batch_size=64, utd_ratio=20, sub_batch_size=16, num_batch=1, update_type="episode",
+                num_updates=4, step_interval=1, libero_eval_only=False, libero_eval_episodes=1,
                 max_steps=80, checkpoint_buffer=False, checkpoint_model=True, checkpoint_interval=0,
             )
-            agent, processor = components(1, batch_size=64, utd_ratio=1, critic_task_count=0)
+            agent, processor = components(device_count, batch_size=64, utd_ratio=20, critic_task_count=0, queue_size=1)
+            agent = agent.replace(expected_critic_batch=64)
             demo = TableEnv(tasks[0].config, split="train", seed=7)
             demo.end = 6
             rows = []
@@ -145,13 +165,35 @@ class JointRunTests(unittest.TestCase):
                 annotate=lambda *args: {"events": [{"subtask_id": "PART", "start_frame": 0, "evidence_frame": 1}]},
             )
             manager = SimpleNamespace(wait_until_finished=lambda: None)
-            with patch("expo_ft.env.libero_pro_adapter.LiberoProEnv", TableEnv), patch("expo_ft.subtasks.Teacher", return_value=teacher):
-                run_training(flags, tasks, agent, processor, manager, lambda *a: None, root, 0)
+            snapshots = {}
+            replay = processor.replay_buffer
+            draws = []
+            sample_replay = replay.sample_jax
+
+            def sample(batch_size, **kwargs):
+                draws.append((len(replay), bool(replay.dataset_dict["is_success"][50]), batch_size))
+                return sample_replay(batch_size, **kwargs)
+
+            with (patch("expo_ft.env.libero_pro_adapter.LiberoProEnv", TableEnv),
+                  patch("expo_ft.subtasks.Teacher", return_value=teacher),
+                  patch.object(replay, "sample_jax", side_effect=sample)):
+                run_training(flags, tasks, agent, processor, manager,
+                             lambda _, learner, step: snapshots.update({step: learner}), root, 0)
+                flags.num_updates = 5
+                with self.assertRaisesRegex(ValueError, "checkpoint and run configuration disagree"):
+                    run_training(flags, tasks, snapshots[80], processor, manager, lambda *a: None, root, 80)
+                flags.num_updates = 4
+                run_training(flags, tasks, snapshots[80], processor, manager, lambda *a: None, root, 80)
             summary = read(root / "training-summary.json")
-            self.assertEqual(summary["updates"], 2)
-            self.assertEqual(summary["used_critic_samples"], 128)
-            self.assertEqual(summary["used_main_windows"], 128)
-            self.assertEqual(summary["used_aux_windows"], 16)
+            self.assertEqual(summary["completed_episodes"], 1)
+            self.assertEqual(summary["updates"], 4)
+            self.assertEqual(summary["optimizer_updates"], {"critic": 80, "actor": 4, "editor": 4, "temperature": 4})
+            self.assertEqual(summary["used_critic_samples"], 5120)
+            self.assertEqual(summary["used_main_windows"], 256)
+            self.assertEqual(summary["used_aux_windows"], 64)
+            self.assertEqual(draws, [(51, True, 1280), (51, True, 64)] * 4)
+            self.assertEqual(int(snapshots[80].critic_updates), 80)
+            self.assertEqual(int(snapshots[80].actor_train_state.step), 4)
             self.assertIn("actor_sub_loss", summary["last_losses"])
 
     def test_one_inference_device_to_four_training_devices(self):
@@ -161,6 +203,7 @@ class JointRunTests(unittest.TestCase):
             "from pathlib import Path;from test_rsi_joint_run import JointRunTests,jax;"
             "assert len(jax.devices('cpu')) == 4;"
             "d=tempfile.TemporaryDirectory();case=JointRunTests();case.run_case(Path(d.name),True,True,4);"
+            "case.run_v3_case(4);"
             "case.check_restored_target(Path(d.name)/'target');d.cleanup()"
         )
         child_env = {**os.environ, "JAX_PLATFORMS": "cpu", "XLA_FLAGS": "--xla_force_host_platform_device_count=4"}

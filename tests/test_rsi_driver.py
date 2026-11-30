@@ -128,7 +128,35 @@ def test_manifest_joins_tasks_and_rejects_ambiguous_task_identity(tmp_path):
         read_tasks(path, common)
 
 
-def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path, monkeypatch):
+@pytest.mark.parametrize("override,error", [
+    ({}, None),
+    ({"sub_batch_size": 12}, "16"),
+    ({"lambda_sub": 0}, "辅助损失"),
+    ({"lambda_sub": float("nan")}, "辅助损失"),
+    ({"hindsight_enabled": False, "lambda_sub": 0}, None),
+])
+def test_v3_direct_training_entrypoint_validates_auxiliary_supervision(override, error):
+    from types import SimpleNamespace
+
+    from expo_ft.libero_driver import validate_v3_run
+
+    values = dict(libero_eval_episodes=30, libero_sft_only=False, libero_eval_only=False,
+                  num_data=30, update_type="episode", num_updates=4, num_batch=1,
+                  libero_update_budget=0, batch_size=64, utd_ratio=20, sub_batch_size=16,
+                  hindsight_enabled=True, lambda_sub=1, max_steps=10000,
+                  config=SimpleNamespace(pi05_lora=True, pi05_actor_warmup_steps=0, n_edit_samples=8))
+    flags = SimpleNamespace(**(values | override))
+    task = SimpleNamespace(config=SimpleNamespace(train_init_ids=[0], test_init_ids=list(range(20, 50)),
+                                                  train_suite="libero_90", test_suite="libero_90",
+                                                  demo_ids=list(range(30))))
+    if error:
+        with pytest.raises(ValueError, match=error):
+            validate_v3_run(flags, [task])
+    else:
+        validate_v3_run(flags, [task])
+
+
+def test_v3_updates_after_each_complete_episode_and_keeps_full_main_batch(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace
 
@@ -146,18 +174,25 @@ def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path,
         libero_experiment_v3=True, libero_manifest=manifest, seed=42,
         config=SimpleNamespace(pi05_weight_loader_path="test-lora", pi05_config_name="test"),
         replan_steps=5, decision_enabled=False, hindsight_enabled=True, lambda_sub=1.0,
-        batch_size=64, utd_ratio=1, sub_batch_size=16, num_batch=1, update_type="step",
-        num_updates=0, step_interval=40, libero_eval_only=False, libero_eval_episodes=30,
+        batch_size=64, utd_ratio=20, sub_batch_size=16, num_batch=1, update_type="episode",
+        num_updates=4, step_interval=1, libero_eval_only=False, libero_eval_episodes=30,
         max_steps=120, checkpoint_buffer=False, checkpoint_model=False,
     )
-    rows, observed, evaluations = [], [], []
-    critic = {"actions": np.zeros((64, 7))}
+    rows, observed, evaluations, callbacks = [], [], [], []
+    critic = {"actions": np.zeros((20 * 64, 7))}
     main = {"actions": np.ones((64, 10, 7))}
     expected_sub = {"full_actions": np.ones((16, 10, 7))}
 
     class Env(TableEnv):
         def __init__(self, config, **kwargs):
             super().__init__(55)
+            self.time_limit = kwargs["seed"] == flags.seed + 1
+
+        def step(self, action):
+            obs, reward, terminated, truncated = super().step(action)
+            if self.time_limit and terminated:
+                return obs, 0.0, False, True
+            return obs, reward, terminated, truncated
 
         def close(self):
             pass
@@ -172,7 +207,8 @@ def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path,
             return SimpleNamespace(append=lambda *a: None, seal=lambda: None, save_partial=lambda: None)
 
         def publish(self, teacher, completed):
-            self.window_count = 10
+            callbacks.append(("publish", len(rows)))
+            self.window_count = 10 if len(completed) > 1 else 0
             return {"version": str(len(completed))}
 
         def sample(self, count, rng):
@@ -184,6 +220,12 @@ def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path,
         action_dim = 7
         action_horizon = 10
 
+        def __init__(self):
+            self.critic = SimpleNamespace(step=0)
+            self.actor_train_state = SimpleNamespace(step=0)
+            self.edit_actor = SimpleNamespace(step=0)
+            self.temp = SimpleNamespace(step=0)
+
         def replace(self, **changes):
             return self
 
@@ -191,9 +233,14 @@ def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path,
             return np.ones((10, 7)), self, {}
 
         def update(self, agent, batch, utd, actor_batch, *, sub_actor_batch=None, lambda_sub=0.0):
-            assert batch is critic and utd == 1 and actor_batch is main
+            assert batch is critic and utd == 20 and actor_batch is main
             assert sub_actor_batch is None or sub_actor_batch is expected_sub
+            assert callbacks[-2:] == [("terminal", len(rows), len(rows) == 55), ("publish", len(rows))]
             observed.append((len(rows), lambda_sub, sub_actor_batch is not None))
+            self.critic.step += utd
+            self.actor_train_state.step += 1
+            self.edit_actor.step += 1
+            self.temp.step += 1
             return self, {"actor_loss": 0.0}
 
     monkeypatch.setattr(libero_pro_adapter, "LiberoProEnv", Env)
@@ -208,14 +255,22 @@ def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path,
     monkeypatch.setattr(driver, "evaluate", evaluate)
     monkeypatch.setattr(driver, "encode_aux_batch", lambda raw, *a: expected_sub if len(raw) == 16 else None)
     processor = SimpleNamespace(on_episode_start=lambda: None, insert_transition=rows.append,
-                                on_episode_done=lambda success: None,
+                                on_episode_done=lambda success: callbacks.append(("terminal", len(rows), success)),
                                 next_batch=lambda rng: (critic, main, rng))
     driver.run_training(flags, [task], Agent(), processor, None, None, tmp_path, 0)
-    assert observed == [(40, 0.0, False), (80, 1.0, True), (120, 1.0, True)]
+    assert observed == [(55, 0.0, False)] * 4 + [(110, 1.0, True)] * 4
+    assert callbacks[-1] == ("terminal", 120, False)
+    episodes = [json.loads(line) for line in (tmp_path / "episodes.jsonl").read_text().splitlines()]
+    assert [(ep["complete"], ep["success"], ep["updates"]) for ep in episodes] == [
+        (True, True, 4), (True, False, 8), (False, False, 8),
+    ]
     assert evaluations == [(30, "test")]
     assert {row["observations"]["prompt"] for row in rows} == {task.main_command}
     summary = json.loads((tmp_path / "training-summary.json").read_text())
-    assert (summary["used_critic_samples"], summary["used_main_windows"], summary["used_aux_windows"]) == (192, 192, 32)
+    assert (summary["completed_episodes"], summary["updates"]) == (2, 8)
+    assert summary["env_steps_per_outer_update"] == 120 / 8
+    assert summary["optimizer_updates"] == {"critic": 160, "actor": 8, "editor": 8, "temperature": 8}
+    assert (summary["used_critic_samples"], summary["used_main_windows"], summary["used_aux_windows"]) == (10240, 512, 64)
 
 
 def test_v3_archive_retries_invalid_slices_and_uses_actions_before_evidence(tmp_path):

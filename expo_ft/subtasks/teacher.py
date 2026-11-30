@@ -32,6 +32,7 @@ ASTRA_MODEL = "gpt-6-astra"
 ASTRA_62_MODEL = "gpt-6.2-astra"
 ASTRA_MODELS = (ASTRA_MODEL, ASTRA_62_MODEL)
 _V3_MENU_CONTRACT = "rsi-v3-menu-1"
+_V3_REVIEW_PROTOCOL = "rsi-v3-menu-retry-1"
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
 _ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
@@ -119,6 +120,71 @@ def _text(value):
     return {"type": "input_text", "text": value}
 
 
+def _menu_entries(subcommands):
+    return [{"subtask_id": subtask_id, "instruction": command} for subtask_id, command in subcommands.items()]
+
+
+def _parse_menu(main_command, answer):
+    if not isinstance(answer, dict) or set(answer) != {"subtasks"} or not isinstance(answer["subtasks"], list):
+        raise ValueError("Invalid task menu")
+    menu = {"MAIN": main_command}
+    for row in answer["subtasks"]:
+        if not isinstance(row, dict) or set(row) != {"subtask_id", "instruction"}:
+            raise ValueError("Invalid menu entry")
+        identity, command = row["subtask_id"], row["instruction"]
+        if (not isinstance(identity, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", identity)
+                or identity in menu or not isinstance(command, str) or not command.strip()):
+            raise ValueError("Invalid or duplicate menu entry")
+        menu[identity] = command.strip()
+    return menu
+
+
+def _audit_outcome(audit, subcommands):
+    """纯缺项触发补审，有明确语义异议则修订。"""
+    if not isinstance(audit, dict):
+        return "incomplete", "整组语义审核回执字段不完整", list(subcommands)
+    reason = audit.get("reason")
+    reason_valid = isinstance(reason, str) and bool(reason.strip())
+    group_verdict = audit.get("complete")
+    entries = audit.get("checks")
+    malformed = (set(audit) != {"complete", "reason", "checks"} or type(group_verdict) is not bool
+                 or not reason_valid or not isinstance(entries, list))
+    objections = [reason] if group_verdict is False and reason_valid else []
+    seen = set()
+    for check in entries if isinstance(entries, list) else ():
+        if (not isinstance(check, dict) or set(check) != {"subtask_id", "preserved", "reason"}
+                or not isinstance(check["subtask_id"], str) or check["subtask_id"] not in subcommands
+                or type(check["preserved"]) is not bool
+                or not isinstance(check["reason"], str) or not check["reason"].strip()):
+            malformed = True
+            continue
+        identity = check["subtask_id"]
+        if identity in seen:
+            malformed = True
+        seen.add(identity)
+        if check["preserved"] is False:
+            objections.append(check["reason"])
+    missing = [identity for identity in subcommands if identity not in seen]
+    if objections:
+        return "semantic_rejection", "；".join(dict.fromkeys(objections)), missing
+    if malformed or missing:
+        return "incomplete", "语义审核未为每条子命令给出唯一且完整的意见", missing
+    return "approved", reason, []
+
+
+def _frozen_menu(record, main_command, v3_model=None):
+    menu = record["menu"]
+    if record.get("version") != digest(menu) or menu.get("MAIN") != main_command:
+        raise ValueError("Cached task menu differs from its frozen version")
+    if v3_model is not None:
+        if record.get("contract") != _V3_MENU_CONTRACT or record.get("model") != v3_model:
+            raise ValueError("第三版菜单审核协议或模型不匹配")
+        subcommands = {key: value for key, value in menu.items() if key != "MAIN"}
+        if _audit_outcome(record.get("audit"), subcommands)[0] != "approved":
+            raise ValueError("缓存菜单未通过第三版语义审核")
+    return menu
+
+
 def _panel(observation):
     """A lossless PNG of one synchronized pair, fixed camera on the left."""
     left, right = (np.asarray(observation[key]) for key in ("image", "wrist_image"))
@@ -155,12 +221,14 @@ class Teacher:
         self._opener = urllib.request.build_opener(_NoRedirect())
         self.api_key = api_key
         self.budget = None
+        self._queued = False
         self.request = request or self.request_api
         if request is None:
             if os.environ.get("RSI_TEACHER_QUEUE"):
                 from .relay import configured_model, queue_request
                 if self.v3_horizon is not None and configured_model() != self.model:
                     raise ValueError("第三版需将 RSI_TEACHER_MODEL 设为 gpt-6.2-astra")
+                self._queued = True
                 self.request = partial(queue_request, require_live=True) if self.v3_horizon is not None else queue_request
             elif os.environ.get("RSI_TEACHER_BUDGET"):
                 self.budget = Budget(os.environ["RSI_TEACHER_BUDGET"])
@@ -323,24 +391,7 @@ class Teacher:
             raise ValueError("Teacher returned no structured output")
         return json.loads("".join(p["text"] for p in parts))
 
-    @staticmethod
-    def _validate_menu_audit(audit, subcommands):
-        if (not isinstance(audit, dict) or set(audit) != {"complete", "reason", "checks"}
-                or audit["complete"] is not True or not isinstance(audit["reason"], str)
-                or not audit["reason"].strip() or not isinstance(audit["checks"], list)):
-            raise ValueError("主命令与子命令组未通过语义审核")
-        seen = set()
-        for check in audit["checks"]:
-            if (not isinstance(check, dict) or set(check) != {"subtask_id", "preserved", "reason"}
-                    or not isinstance(check["subtask_id"], str) or check["subtask_id"] not in subcommands
-                    or check["subtask_id"] in seen or check["preserved"] is not True
-                    or not isinstance(check["reason"], str) or not check["reason"].strip()):
-                raise ValueError("子命令未通过语义审核，或审核回执不完整")
-            seen.add(check["subtask_id"])
-        if seen != set(subcommands):
-            raise ValueError("语义审核须覆盖每条子命令")
-
-    def _audit_menu(self, main_command, subcommands):
+    def _audit_menu(self, main_command, subcommands, phase, *, missing=()):
         schema = _object(
             complete={"type": "boolean"},
             reason={"type": "string"},
@@ -358,11 +409,114 @@ class Teacher:
             "每个候选 ID 恰好返回一项，reason 写出保留或丢失的条件。"
             "若发现丢失、歧义或无法判断，标记该项 preserved=false 或整组 complete=false。"
             "组级 reason 简述已核对的条件或缺陷。只审核，不改写。\n"
-            + json.dumps({"main": main_command, "subtasks": [
-                {"subtask_id": subtask_id, "instruction": command} for subtask_id, command in subcommands.items()
-            ]}, ensure_ascii=False)
         )
-        return self.request("menu", [_text(prompt)], schema)
+        data = {"main": main_command, "subtasks": _menu_entries(subcommands)}
+        if phase == "recheck":
+            prompt += (
+                f"协议 {_V3_REVIEW_PROTOCOL}。上一次审核回执结构不完整。候选子命令保持原样。"
+                "重新独立审核完整候选，列出每个子命令的检查结果，特别核对上次缺少有效意见的编号。\n"
+            )
+            data["missing_subtask_ids"] = missing
+        elif phase == "revision":
+            prompt += f"协议 {_V3_REVIEW_PROTOCOL}。独立审查修订后的完整候选和原始主命令。\n"
+        return self.request("menu", [_text(prompt + json.dumps(data, ensure_ascii=False))], schema)
+
+    def _archived_menu_rejection(self, main_command):
+        # 旧版可能留下多个候选。按内容摘要文件名排序并记录所用归档。
+        for path in sorted((self.menu_dir / "rejected").glob("*.json")):
+            previous = read_json(path)
+            if (previous.get("main_command"), previous.get("model"), previous.get("contract")) != (
+                main_command, self.model, _V3_MENU_CONTRACT,
+            ):
+                continue
+            menu = previous["menu"]
+            subcommands = {identity: menu[identity] for identity in previous["subtask_order"]}
+            if (menu.get("MAIN") != main_command or previous["version"] != digest(menu)
+                    or set(subcommands) != set(menu) - {"MAIN"}):
+                raise ValueError("旧版菜单审核归档与候选不匹配")
+            return [{"phase": "initial", "candidate": {"subtasks": _menu_entries(subcommands)},
+                     "audit": previous["audit"], "archive": path.name}]
+        return []
+
+    def _menu_review_attempt(self, main_command, schema, prompt, attempt, trace, path, *, missing=()):
+        if "candidate" not in attempt:
+            attempt["candidate"] = self.request("menu", [_text(prompt)], schema)
+            write_json(path, trace)
+        menu = _parse_menu(main_command, attempt["candidate"])
+        if not 2 <= len(menu) <= 255:
+            raise ValueError("第三版菜单须含一至 254 条可审核的子命令")
+        subcommands = {k: v for k, v in menu.items() if k != "MAIN"}
+        if "audit" not in attempt:
+            try:
+                attempt["audit"] = self._audit_menu(main_command, subcommands, attempt["phase"], missing=missing)
+            except AstraInputCountError:
+                raise
+            except ValueError as error:
+                # 中继只有确认请求已结算的无效输出才返回此类错误。
+                attempt.update(audit=None, response_error=str(error))
+        outcome, reason, missing = _audit_outcome(attempt["audit"], subcommands)
+        attempt.update(outcome=outcome, reason=reason, missing_subtask_ids=missing)
+        write_json(path, trace)
+        return menu
+
+    def _build_v3_menu(self, main_command, schema, prompt, cache_path):
+        trace_path = self.menu_dir / "audits" / cache_path.name
+        metadata = {"protocol": _V3_REVIEW_PROTOCOL, "main_command": main_command, "model": self.model}
+        if trace_path.is_file():
+            trace = read_json(trace_path)
+            if any(trace.get(key) != value for key, value in metadata.items()):
+                raise ValueError("菜单审核归档与本次任务不匹配")
+            if trace["status"] == "approved":
+                return trace["approved_menu"]
+            if trace["status"] == "rejected" or not self._queued:
+                raise ValueError("已有未通过或中断的菜单审核，请检查归档")
+        else:
+            attempts = self._archived_menu_rejection(main_command) or [{"phase": "initial"}]
+            trace = {**metadata, "attempts": attempts}
+        trace["status"] = "in_progress"
+        write_json(trace_path, trace)
+        try:
+            attempts = trace["attempts"]
+            first = attempts[0]
+            menu = self._menu_review_attempt(main_command, schema, prompt, first, trace, trace_path)
+            last = first
+            if first["outcome"] != "approved":
+                if len(attempts) == 1:
+                    if first["outcome"] == "incomplete":
+                        attempts.append({"phase": "recheck", "candidate": first["candidate"]})
+                    else:
+                        attempts.append({"phase": "revision"})
+                    write_json(trace_path, trace)
+                last = attempts[1]
+                feedback = {"main": main_command, "candidate": first["candidate"], "audit": first["audit"]}
+                if first["missing_subtask_ids"]:
+                    feedback["missing_subtask_ids"] = first["missing_subtask_ids"]
+                revision_prompt = (
+                    f"协议 {_V3_REVIEW_PROTOCOL}。根据独立语义审核指出的问题，修订下面的全部子命令。"
+                    "以原始主命令为准，补回丢失的条件、消除歧义，并保留原有正确约束。"
+                    "输出完整修订菜单，使用英文指令和大写 ASCII 编号。\n"
+                    + json.dumps(feedback, ensure_ascii=False, sort_keys=True)
+                )
+                menu = self._menu_review_attempt(
+                    main_command, schema, revision_prompt, last, trace, trace_path,
+                    missing=first["missing_subtask_ids"],
+                )
+            if last["outcome"] != "approved":
+                raise ValueError("菜单在一次修订或补审后仍未通过语义审核")
+        except (OSError, RuntimeError, AstraInputCountError) as error:
+            trace.update(status="blocked", failure=type(error).__name__, failure_reason=str(error))
+            write_json(trace_path, trace)
+            raise
+        except (TypeError, ValueError) as error:
+            trace.update(status="rejected", failure=type(error).__name__, failure_reason=str(error))
+            write_json(trace_path, trace)
+            raise
+        record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu),
+                  "contract": _V3_MENU_CONTRACT, "subtask_order": [k for k in menu if k != "MAIN"],
+                  "audit": last["audit"]}
+        trace.update(status="approved", approved_menu=record)
+        write_json(trace_path, trace)
+        return record
 
     def build_menu(self, main_command):
         if not isinstance(main_command, str) or not main_command.strip():
@@ -372,15 +526,7 @@ class Teacher:
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
-                saved = read_json(path)
-                menu = saved["menu"]
-                if saved.get("version") != digest(menu) or menu.get("MAIN") != main_command:
-                    raise ValueError("Cached task menu differs from its frozen version")
-                if v3:
-                    if saved.get("contract") != _V3_MENU_CONTRACT or saved.get("model") != self.model:
-                        raise ValueError("第三版菜单审核协议或模型不匹配")
-                    self._validate_menu_audit(saved.get("audit"), {k: v for k, v in menu.items() if k != "MAIN"})
-                return menu
+                return _frozen_menu(read_json(path), main_command, self.model if v3 else None)
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
             prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
                       "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
@@ -395,30 +541,12 @@ class Teacher:
                     "并让整组覆盖完整任务。用大写 ASCII 标识，用下划线分词。不要返回 MAIN。\n"
                     + json.dumps({"main": main_command}, ensure_ascii=False)
                 )
-            answer = self.request("menu", [_text(prompt)], schema)
-            if not isinstance(answer, dict) or set(answer) != {"subtasks"} or not isinstance(answer["subtasks"], list):
-                raise ValueError("Invalid task menu")
-            menu = {"MAIN": main_command}
-            for row in answer["subtasks"]:
-                if not isinstance(row, dict) or set(row) != {"subtask_id", "instruction"}:
-                    raise ValueError("Invalid menu entry")
-                identity, command = row["subtask_id"], row["instruction"]
-                if (not isinstance(identity, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", identity)
-                        or identity in menu or not isinstance(command, str) or not command.strip()):
-                    raise ValueError("Invalid or duplicate menu entry")
-                menu[identity] = command.strip()
-            record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu)}
             if v3:
-                if not 2 <= len(menu) <= 255:
-                    raise ValueError("第三版菜单须含一至 254 条可审核的子命令")
-                subcommands = {k: v for k, v in menu.items() if k != "MAIN"}
-                audit = self._audit_menu(main_command, subcommands)
-                record.update(contract=_V3_MENU_CONTRACT, subtask_order=list(subcommands), audit=audit)
-                try:
-                    self._validate_menu_audit(audit, subcommands)
-                except ValueError:
-                    write_json(self.menu_dir / "rejected" / (digest(record) + ".json"), record)
-                    raise
+                record = self._build_v3_menu(main_command, schema, prompt, path)
+                menu = _frozen_menu(record, main_command, self.model)
+            else:
+                menu = _parse_menu(main_command, self.request("menu", [_text(prompt)], schema))
+                record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu)}
             write_json(path, record)
             return menu
 

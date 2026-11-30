@@ -19,7 +19,7 @@ STAGES = ("sft", "sft-eval", "baseline", "both")
 
 def validate_config(spec):
     task, sft, online = spec["task"], spec["sft"], spec["online"]
-    if spec["schema_version"] != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", spec["experiment_id"]):
+    if spec["schema_version"] != 2 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", spec["experiment_id"]):
         raise ValueError("运行配置版本或实验编号无效")
     if "tasks" in spec or not isinstance(task, dict) or not task["main_command"].strip():
         raise ValueError("每份配置须指定一个任务及其官方主命令")
@@ -32,23 +32,27 @@ def validate_config(spec):
             raise ValueError(f"{label}编号需要非负、互异且达到规定数量")
     if task["train_suite"] != task["test_suite"] or set(task["train_init_ids"]) & set(task["test_init_ids"]):
         raise ValueError("采集与评估须使用同一个套件下的互斥初态")
-    if (sft["num_demos"], online["eval_episodes"], online["step_interval"],
-            online["batch_size"], online["utd_ratio"]) != (30, 30, 40, 64, 1):
-        raise ValueError("第三版要求 30 条示范、30 局评估和每 40 步一批 64 个样本")
+    if (sft["num_demos"], online["eval_episodes"]) != (30, 30):
+        raise ValueError("第三版每个任务使用 30 条示范及 30 局评估")
+    if (sft["batch_size"], online["batch_size"], online["sub_batch_size"], online["utd_ratio"]) != (64, 64, 16, 20):
+        raise ValueError("本版预热和在线主批量均为 64，附加批量为 16，UTD 为 20")
+    if (online["update_type"] != "episode" or "step_interval" in online
+            or type(online["updates_per_episode"]) is not int or online["updates_per_episode"] < 1
+            or online["publish_episodes"] != 1):
+        raise ValueError("每个完整回合结束并发布可用标签后，按任务清单规定的正整数次数更新")
     if (sft["base_config"], sft["asset_id"]) != ("pi05_libero", "physical-intelligence/libero"):
         raise ValueError("第三版使用官方 π₀.₅ LIBERO 架构及归一化")
     devices = spec["fsdp_devices"]
-    if (devices < 1 or sft["batch_size"] < 1 or sft["batch_size"] % devices
-            or online["sub_batch_size"] < 1 or online["sub_batch_size"] % devices
+    if (devices < 1 or sft["batch_size"] % devices or online["sub_batch_size"] % devices
             or not math.isfinite(online["lambda_sub"]) or online["lambda_sub"] <= 0
             or not 0 <= sft["warmup_steps"] < sft["steps"] or sft["save_interval"] < 1
-            or not 0 < sft["decay_lr"] <= sft["peak_lr"] or online["publish_episodes"] < 1
-            or online["max_steps"] < online["step_interval"] or online["replan_steps"] != 5):
+            or not 0 < sft["decay_lr"] <= sft["peak_lr"]
+            or online["max_steps"] < 1 or online["replan_steps"] != 5):
         raise ValueError("SFT、设备或辅助监督参数无效")
-    if spec["teacher"] != {"transport": "stream", "decision_model": "gpt-6-luna",
+    if spec["teacher"] != {"menu_audit_retries": 1, "transport": "stream", "decision_model": "gpt-6-luna",
                            "decision_endpoint": "/v1/decisions", "responses_model": "gpt-6.2-astra",
                            "responses_endpoint": "/v1/responses"}:
-        raise ValueError("第三版使用持久中继、Luna Decisions 与 Astra Responses")
+        raise ValueError("第三版菜单审核允许一次重试，教师使用持久中继、Luna Decisions 与 Astra Responses")
     if spec["arms"] != {"sft-eval": {"decision": False, "hindsight": False},
                         "baseline": {"decision": False, "hindsight": False},
                         "both": {"decision": True, "hindsight": True}}:
@@ -80,10 +84,11 @@ def build_commands(spec, output, *, official=None):
         f"--config.pi05_actor_warmup_steps={online['actor_warmup_steps']}",
         f"--seed={spec['seed']}", f"--fsdp_devices={spec['fsdp_devices']}",
         f"--output_dir={output / 'runs'}", f"--replan_steps={online['replan_steps']}",
-        f"--max_steps={online['max_steps']}", "--update_type=step", f"--step_interval={online['step_interval']}",
+        f"--max_steps={online['max_steps']}", f"--update_type={online['update_type']}",
+        f"--num_updates={online['updates_per_episode']}",
         f"--batch_size={online['batch_size']}", f"--utd_ratio={online['utd_ratio']}",
         f"--sub_batch_size={online['sub_batch_size']}", f"--lambda_sub={online['lambda_sub']}",
-        f"--libero_eval_episodes={online['eval_episodes']}", "--num_updates=0", "--libero_update_budget=0", f"--num_batch={online['publish_episodes']}",
+        f"--libero_eval_episodes={online['eval_episodes']}", "--libero_update_budget=0", f"--num_batch={online['publish_episodes']}",
         "--checkpoint_model", "--checkpoint_buffer", f"--checkpoint_interval={online['checkpoint_interval']}",
     ]
     for arm, switches in spec["arms"].items():

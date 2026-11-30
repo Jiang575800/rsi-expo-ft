@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "experiment_id": "libero90-task60-v3-seed42",
+  "schema_version": 2,
+  "experiment_id": "libero90-task60-v3-r1-seed42",
   "code_base": "d677dc6",
   "openpi_revision": "46407a41183b037313a383ff679683f2773b766d",
   "task": {
@@ -24,7 +24,7 @@
     "official_checkpoint": "gs://openpi-assets/checkpoints/pi05_libero",
     "base_config": "pi05_libero",
     "asset_id": "physical-intelligence/libero",
-    "batch_size": 32,
+    "batch_size": 64,
     "steps": 1000,
     "warmup_steps": 100,
     "peak_lr": 0.00005,
@@ -35,9 +35,10 @@
   },
   "online": {
     "max_steps": 10000,
-    "step_interval": 40,
+    "update_type": "episode",
+    "updates_per_episode": 4,
     "batch_size": 64,
-    "utd_ratio": 1,
+    "utd_ratio": 20,
     "sub_batch_size": 16,
     "lambda_sub": 1.0,
     "replan_steps": 5,
@@ -47,6 +48,7 @@
     "publish_episodes": 1
   },
   "teacher": {
+    "menu_audit_retries": 1,
     "transport": "stream",
     "decision_model": "gpt-6-luna",
     "decision_endpoint": "/v1/decisions",

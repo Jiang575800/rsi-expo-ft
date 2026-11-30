@@ -14,18 +14,31 @@ class ExperimentLaunchTest(unittest.TestCase):
         commands = run.build_commands(spec, Path("/tmp/rsi-v3-review"))
         self.assertEqual(len(spec["task"]["demo_ids"]), 30)
         self.assertEqual(len(spec["task"]["test_init_ids"]), 30)
+        self.assertEqual(spec["sft"]["batch_size"], 64)
+        self.assertEqual(spec["teacher"]["menu_audit_retries"], 1)
         for arm in ("sft-eval", "baseline", "both"):
             with self.subTest(arm=arm):
-                self.assertIn("--config.pi05_weight_loader_path=/tmp/rsi-v3-review/sft/pi05_libero/libero90-task60-v3-seed42/999/params", commands[arm])
+                self.assertIn("--config.pi05_weight_loader_path=/tmp/rsi-v3-review/sft/pi05_libero/libero90-task60-v3-r1-seed42/999/params", commands[arm])
                 self.assertIn("--libero_eval_episodes=30", commands[arm])
                 self.assertIn("--libero_experiment_v3", commands[arm])
         self.assertIn("--libero_sft_only", commands["sft-eval"])
         self.assertNotIn("--decision_enabled", commands["baseline"])
         self.assertIn("--decision_enabled", commands["both"])
         self.assertIn("--hindsight_enabled", commands["both"])
-        self.assertIn("--step_interval=40", commands["both"])
-        self.assertIn("--batch_size=64", commands["both"])
-        self.assertIn("--sub_batch_size=16", commands["both"])
+        for arm in ("baseline", "both"):
+            for flag in ("--update_type=episode", "--num_updates=4", "--num_batch=1",
+                         "--utd_ratio=20", "--batch_size=64", "--sub_batch_size=16"):
+                self.assertIn(flag, commands[arm])
+            self.assertFalse(any(arg.startswith("--step_interval=") for arg in commands[arm]))
+
+    def test_updates_per_episode_follow_the_task_manifest(self):
+        spec = run.load_config(CONFIG)
+        spec["online"]["updates_per_episode"] = 3
+        run.validate_config(spec)
+        self.assertIn("--num_updates=3", run.build_commands(spec, Path("/tmp/other-task"))["both"])
+        spec["online"]["updates_per_episode"] = 0
+        with self.assertRaises(ValueError):
+            run.validate_config(spec)
 
     def test_rejects_duplicate_demos_and_overlapping_eval(self):
         spec = json.loads(CONFIG.read_text())
@@ -81,7 +94,7 @@ def test_offline_and_online_pi05_keep_the_same_adapters(monkeypatch):
     assert offline.model.paligemma_variant == "gemma_2b_lora"
     assert offline.model.action_expert_variant == "gemma_300m_lora"
     assert offline.ema_decay is online.ema_decay is None
-    assert offline.num_train_steps == 1000 and offline.batch_size == 32
+    assert offline.num_train_steps == 1000 and offline.batch_size == 64
     assert offline.weight_loader.params_path == manifest["official_params"]
     assert online.weight_loader.require_complete
     assert offline.data.assets == online.data.assets

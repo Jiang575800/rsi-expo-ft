@@ -65,7 +65,8 @@ class ActorHarness(struct.PyTreeNode):
     _update_jit = EXPOLearner._update_jit
 
     def update_critic(self, batch):
-        return self.replace(critic_updates=self.critic_updates + 1), {"critic_label": batch["actions"].mean()}
+        label = batch["actions"].mean()
+        return self.replace(critic_updates=self.critic_updates + 1), {"critic_label": label, "critic_loss": label**2}
 
     def update_edit_actor(self, batch):
         return self, {"edit_label": batch["actions"].mean(), "entropy": 0.}
@@ -150,13 +151,17 @@ class ActorUpdateTests(unittest.TestCase):
             return batch
 
         agent = learner()
+        critic = replay_batch(4, 6)
+        critic["actions"] = critic["actions"].at[:2, :, 0].set(2)
         updated, info = EXPOLearner.update(
-            agent, agent, replay_batch(4, 6), 2, replay_batch(2, 1),
+            agent, agent, critic, 2, replay_batch(2, 1),
             sub_actor_batch=actor_batch(1, 2, 1), lambda_sub=0.25,
         )
         self.assertEqual(int(updated.critic_updates), 2)
         self.assertEqual(int(updated.actor_train_state.step), 1)
         self.assertAlmostEqual(float(info["critic_label"]), 6.)
+        self.assertAlmostEqual(float(info["critic_loss"]), 36.)
+        self.assertAlmostEqual(float(info["mean_critic_loss"]), 20.)
         self.assertAlmostEqual(float(info["edit_label"]), 6.)
         self.assertAlmostEqual(float(info["actor_loss"]), 3.25)
 
