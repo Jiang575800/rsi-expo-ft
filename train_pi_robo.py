@@ -39,11 +39,12 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 FLAGS = flags.FLAGS
 
 flags.DEFINE_string("libero_manifest", None, "Joint LIBERO-PRO training/test tasks and demonstration paths.")
+flags.DEFINE_bool("libero_experiment_v3", False, "Use the single-task LIBERO experiment v3 protocol.")
 flags.DEFINE_bool("decision_enabled", False, "Consult the menu teacher every five completed blocks.")
 flags.DEFINE_bool("hindsight_enabled", False, "Relabel sealed LIBERO episodes and train with auxiliary BC.")
 flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update count for matched runs (0 = unlimited).")
 flags.DEFINE_float("lambda_sub", 1.0, "Weight of the mean subtask BC loss.")
-flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary examples in a mixed actor batch.")
+flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary actor examples per update.")
 flags.DEFINE_integer("libero_eval_episodes", 10, "Distinct held-out initial states per task at final evaluation.")
 flags.DEFINE_bool("libero_sft_only", False, "Evaluate the input pure-main-command SFT on held-out LIBERO states.")
 flags.DEFINE_bool("libero_eval_only", False, "Evaluate the latest joint LIBERO checkpoint without training.")
@@ -108,10 +109,11 @@ def main(_):
             f"the number of devices {jax.device_count()}"
         )
     libero = FLAGS.config_task.env_type == "libero_pro"
-    if (FLAGS.decision_enabled or FLAGS.hindsight_enabled or FLAGS.libero_manifest or FLAGS.libero_eval_only or FLAGS.libero_sft_only) and not libero:
+    if (FLAGS.decision_enabled or FLAGS.hindsight_enabled or FLAGS.libero_manifest or FLAGS.libero_eval_only
+            or FLAGS.libero_sft_only or FLAGS.libero_experiment_v3) and not libero:
         raise ValueError("Select --config_task=configs/task/libero_pro.py for the LIBERO extensions")
     if libero:
-        from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training
+        from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training, validate_v3_run
         if FLAGS.libero_sft_only and (FLAGS.resume or FLAGS.libero_eval_only or FLAGS.decision_enabled or FLAGS.hindsight_enabled):
             raise ValueError("Use --libero_sft_only for a fresh, teacher-free SFT evaluation")
         if FLAGS.libero_eval_only and not FLAGS.resume:
@@ -127,13 +129,16 @@ def main(_):
             raise ValueError("Use replan_steps=5 and positive round, update and evaluation intervals")
         if FLAGS.hindsight_enabled and (FLAGS.lambda_sub < 0 or not np.isfinite(FLAGS.lambda_sub)):
             raise ValueError("Invalid auxiliary loss weight")
-        if FLAGS.hindsight_enabled and FLAGS.lambda_sub and not 0 < FLAGS.sub_batch_size < FLAGS.batch_size:
-            raise ValueError("Mixed batches require 0 < sub_batch_size < batch_size")
-        if FLAGS.hindsight_enabled and FLAGS.lambda_sub and FLAGS.sub_batch_size % jax.device_count():
-            raise ValueError("sub_batch_size must divide evenly across training devices")
+        if FLAGS.hindsight_enabled and FLAGS.lambda_sub:
+            if FLAGS.sub_batch_size < 1 or FLAGS.sub_batch_size % jax.device_count():
+                raise ValueError("sub_batch_size must be positive and divide evenly across training devices")
+            if not FLAGS.libero_experiment_v3 and FLAGS.sub_batch_size >= FLAGS.batch_size:
+                raise ValueError("Mixed batches require sub_batch_size < batch_size")
         if FLAGS.resume and not FLAGS.libero_eval_only and not FLAGS.checkpoint_buffer:
             raise ValueError("Resume training with --checkpoint_buffer and the matching saved replay")
         tasks = read_tasks(FLAGS.libero_manifest, FLAGS.config_task.to_dict())
+        if FLAGS.libero_experiment_v3:
+            validate_v3_run(FLAGS, tasks)
     set_compilation_cache_dir(f"sync-{FLAGS.config.model_cls}")
 
     mesh = openpi_sharding.make_mesh(FLAGS.fsdp_devices)

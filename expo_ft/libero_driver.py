@@ -40,7 +40,12 @@ def collect_episode(
     terminated = truncated = False
     while steps < budget and not (terminated or truncated):
         if decide is not None and blocks and blocks % 5 == 0:
-            active = decide(obs, main, active, menu, episode_id=episode_id, step=steps)
+            try:
+                active = decide(obs, main, active, menu, episode_id=episode_id, step=steps)
+            except (OSError, RuntimeError):
+                if writer is not None:
+                    writer.save_partial()
+                raise
             decisions.append({"step": steps, "id": active})
         plan = np.asarray(sample({**obs, "prompt": menu[active]}))
         if plan.ndim != 2 or plan.shape[1] != 7 or len(plan) < replan_steps:
@@ -174,6 +179,34 @@ def load_joint_demos(tasks, episodes_per_task):
     return rows
 
 
+def validate_v3_run(flags, tasks):
+    """核对第三版单任务、数据分割和更新口径。"""
+    if len(tasks) != 1:
+        raise ValueError("第三版每个进程只训练或评估一个 LIBERO 任务")
+    task = tasks[0].config
+    test_ids = task.test_init_ids
+    train_ids = task.train_init_ids
+    if flags.libero_eval_episodes != 30 or len(test_ids) != 30 or len(set(test_ids)) != 30:
+        raise ValueError("第三版须声明并评估 30 个不同的留出初态")
+    if not train_ids or (task.train_suite == task.test_suite and set(train_ids) & set(test_ids)):
+        raise ValueError("第三版须指定训练初态，同一套件的训练与留出初态不能重叠")
+    demo_ids = getattr(task, "demo_ids", None)
+    if demo_ids is None or len(demo_ids) != 30 or len(set(demo_ids)) != 30:
+        raise ValueError("第三版任务清单须指定 30 条不同的示范")
+    if not getattr(flags.config, "pi05_lora", False):
+        raise ValueError("第三版须使用从单任务 LoRA SFT 检查点加载的 π₀.₅")
+    if flags.libero_sft_only or flags.libero_eval_only:
+        return
+    if flags.num_data != 30:
+        raise ValueError("第三版在线回放须用所列 30 条示范初始化")
+    if (flags.update_type, flags.step_interval, flags.num_updates, flags.libero_update_budget) != ("step", 40, 0, 0):
+        raise ValueError("第三版每累计 40 个环境控制步进行一次更新")
+    if (flags.batch_size, flags.utd_ratio) != (64, 1):
+        raise ValueError("第三版每次更新使用 64 条主任务回放和 64 条主任务行为克隆样本")
+    if flags.max_steps < flags.step_interval:
+        raise ValueError("第三版在线采集预算不足 40 个控制步")
+
+
 def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=False, env_factory=None):
     """Use one shared learner, no teacher, and the task's declared held-out initial states."""
     import jax
@@ -259,6 +292,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     from expo_ft.subtasks import EpisodeArchive, Teacher
     from expo_ft.subtasks.teacher import DECISION_API, DECISION_MODEL
 
+    experiment_v3 = getattr(flags, "libero_experiment_v3", False)
     out = Path(log_dir)
     if getattr(flags, "libero_sft_only", False):
         write_json(
@@ -303,6 +337,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         num_updates=flags.num_updates,
         step_interval=flags.step_interval,
     )
+    if experiment_v3:
+        settings.update(experiment_version=3, pi05_lora=getattr(flags.config, "pi05_lora", False))
     state = dict(
         step=0,
         episode=0,
@@ -318,11 +354,13 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     if start_step:
         state = json.loads(resume_file.read_text())
         keys = (
-            ("manifest", "tasks", "sft", "config", "assets_dir", "asset_id", "replan")
+            ("manifest", "tasks", "sft", "config", "assets_dir", "asset_id", "replan", "pi05_lora")
             if flags.libero_eval_only
             else settings
         )
-        if any(state["settings"].get(k) != settings[k] for k in keys) or state["step"] != start_step:
+        if (any(state["settings"].get(k) != settings.get(k) for k in keys)
+                or state["settings"].get("experiment_version") != settings.get("experiment_version")
+                or state["step"] != start_step):
             raise ValueError("LIBERO checkpoint and run configuration disagree")
         aux_rng.bit_generator.state = state["aux_rng"]
     elif (out / "episodes.jsonl").exists():
@@ -362,20 +400,26 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 log_path.write_bytes(b"".join(kept))
         for name, rng in state.get("replay_rngs", {}).items():
             getattr(processor, name).rng = jax.numpy.asarray(rng, dtype=jax.numpy.uint32)
-    else:
+    elif not experiment_v3:
         write_json(
             out / "sft-baseline.json",
             evaluate(agent, tasks, 1, flags.seed, flags.replan_steps, "train", sft_only=True),
         )
     enabled = flags.decision_enabled or flags.hindsight_enabled
-    teacher = Teacher(root=out) if enabled else None
+    if enabled and experiment_v3:
+        from expo_ft.subtasks.teacher import ASTRA_62_MODEL
+
+        teacher = Teacher(root=out, model=ASTRA_62_MODEL, v3_horizon=agent.action_horizon)
+    else:
+        teacher = Teacher(root=out) if enabled else None
     menus, archives = [], []
     for i, task in enumerate(tasks):
         menu = teacher.build_menu(task.main_command) if enabled else {"MAIN": task.main_command}
         menus.append(menu)
         archive = (
             EpisodeArchive(
-                out / "trajectories" / str(i), task.main_command, menu, horizon=agent.action_horizon
+                out / "trajectories" / str(i), task.main_command, menu,
+                horizon=agent.action_horizon, require_trainable=experiment_v3,
             )
             if flags.hindsight_enabled
             else None
@@ -402,6 +446,9 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 raise RuntimeError(
                     "Success replay unexpectedly empty; verify the loaded main-command demonstrations"
                 )
+            if experiment_v3 and (len(batch["actions"]) != flags.batch_size
+                                  or len(main["actions"]) != flags.batch_size):
+                raise RuntimeError("第三版更新未取得一整批主任务回放与行为克隆样本")
             raw = []
             available = [
                 archive for archive in archives if archive is not None and archive.window_count
@@ -418,7 +465,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             if getattr(agent, "_infer_cache", None) is not None:
                 agent = agent.replace(_infer_cache=None)
             if raw:
-                main = jax.tree.map(lambda a: a[: flags.batch_size - len(raw)], main)
+                if not experiment_v3:
+                    main = jax.tree.map(lambda a: a[: flags.batch_size - len(raw)], main)
                 sub = encode_aux_batch(
                     raw,
                     agent.actor.input_transforms,
@@ -436,6 +484,9 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             else:
                 agent, metrics = agent.update(agent, batch, flags.utd_ratio, main)
             state["updates"] += 1
+            if experiment_v3:
+                state["used_critic_samples"] = state.get("used_critic_samples", 0) + len(batch["actions"])
+                state["used_main_windows"] = state.get("used_main_windows", 0) + len(main["actions"])
             if flags.hindsight_enabled:
                 state["used_aux_windows"] = state.get("used_aux_windows", 0) + len(raw)
             # Surface numerical failures before treating a parameter update as complete.
@@ -491,7 +542,10 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             processor.insert_transition(row)
             if flags.checkpoint_buffer:
                 save_replay_buffer_transition(out / "checkpoints", row, step=state["step"])
-            if flags.update_type == "step" and ep >= 10 and state["step"] >= flags.batch_size:
+            if experiment_v3:
+                if state["step"] % flags.step_interval == 0:
+                    update(1)
+            elif flags.update_type == "step" and ep >= 10 and state["step"] >= flags.batch_size:
                 if flags.num_updates or state["step"] % flags.step_interval == 0:
                     update(flags.num_updates or 1)
 
@@ -520,7 +574,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                         publish(i)
             elif info["complete"] and len(state["completed"][tid]) % flags.num_batch == 0:
                 publish(tid)
-        if info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
+        if not experiment_v3 and info["complete"] and ep >= 10 and state["step"] >= flags.batch_size:
             if flags.update_type == "episode":
                 update(updates_due())
             elif flags.update_type == "batch":
@@ -528,9 +582,13 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                 if state["eligible_episodes"] >= flags.num_batch:
                     update(updates_due())
                     state["eligible_episodes"] = 0
-        elif ep < 10:
+        elif not experiment_v3 and ep < 10:
             state["attempted_since"] = 0
         info.update(task=task.id, task_index=tid, step=state["step"], updates=state["updates"])
+        if experiment_v3:
+            info.update({key: state.get(key, 0) for key in (
+                "used_critic_samples", "used_main_windows", "used_aux_windows",
+            )})
         with log_path.open("a") as log:
             log.write(json.dumps(info) + "\n")
         if flags.checkpoint_model and (
@@ -543,6 +601,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             state["last_save"] = state["step"]
             checkpoint()
     if not state["updates"]:
+        if experiment_v3:
+            raise RuntimeError("第三版在线采集预算不足 40 个控制步")
         raise RuntimeError(
             "No online updates occurred. Increase interaction budget beyond the EXPO-FT learner warm-up."
         )
@@ -580,5 +640,6 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             k: state[k]
             for k in ("step", "episode", "updates", "settings", "versions", "labels", "last_losses")
         }
+        | {k: state[k] for k in ("used_critic_samples", "used_main_windows") if k in state}
         | {"used_aux_windows": state.get("used_aux_windows", 0), "decisions": decided},
     )

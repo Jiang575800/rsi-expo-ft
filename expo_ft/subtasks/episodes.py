@@ -12,6 +12,7 @@ import tempfile
 import numpy as np
 
 from ._storage import digest, locked, read_json, write_json
+from .budget import BudgetError
 
 
 def _key(episode_id):
@@ -135,7 +136,7 @@ class _EpisodeReader:
 class EpisodeArchive:
     """Store raw controls once. Index intervals point to stable episodes, never ring-buffer slots."""
 
-    def __init__(self, root, main_command, menu, *, horizon, frame_stride=5):
+    def __init__(self, root, main_command, menu, *, horizon, frame_stride=5, require_trainable=False):
         if menu.get("MAIN") != main_command or horizon < 1 or frame_stride < 1:
             raise ValueError("Invalid archive configuration")
         self.root = Path(root) / "hindsight"
@@ -144,6 +145,7 @@ class EpisodeArchive:
         self.menu_version = digest(menu)
         self.horizon = int(horizon)
         self.frame_stride = int(frame_stride)
+        self.require_trainable = require_trainable
         (self.root / "staging").mkdir(parents=True, exist_ok=True)
         self.version = None
         self._intervals = []
@@ -178,9 +180,29 @@ class EpisodeArchive:
             raise ValueError("Invalid index version")
         index = read_json(self.root / "indexes" / (version + ".json"))
         if (digest(index) != version or index["menu_version"] != self.menu_version
-                or index["horizon"] != self.horizon or index["frame_stride"] != self.frame_stride):
+                or index["horizon"] != self.horizon or index["frame_stride"] != self.frame_stride
+                or index.get("require_trainable", False) != self.require_trainable):
             raise ValueError("Index does not match the checkpoint configuration")
         self._activate(version, index)
+
+    def _episode_intervals(self, record, result):
+        frame_steps = record["frame_steps"]
+        distinct = set()
+        intervals = []
+        for event in result["events"]:
+            sub = event["subtask_id"]
+            first, evidence = event["start_frame"], event["evidence_frame"]
+            if (sub == "MAIN" or sub not in self.menu or type(first) is not int or type(evidence) is not int
+                    or not 0 <= first < evidence < len(frame_steps)):
+                raise ValueError("Annotation refers to an unknown subtask or frame")
+            start, end = frame_steps[first], frame_steps[evidence]
+            if (not 0 <= start < end <= len(record["steps"])
+                    or (self.require_trainable and end - start < self.horizon)):
+                raise ValueError("Annotation does not name a usable action interval")
+            if (sub, start, end) not in distinct:
+                distinct.add((sub, start, end))
+                intervals.append({"episode_id": record["episode_id"], "subtask_id": sub, "start": start, "end": end})
+        return intervals
 
     def publish(self, teacher, episode_ids):
         """Process all sealed IDs visible at this boundary. Failed requests retry at the next call."""
@@ -193,29 +215,29 @@ class EpisodeArchive:
                 record = reader.record
                 if record["episode_id"] != identity or record["menu_version"] != self.menu_version or record["partial"]:
                     raise ValueError("Incompatible or incomplete episode")
-                path = self.root / "labels" / (digest([record["hash"], self.menu_version]) + ".json")
+                label_identity = [record["hash"], self.menu_version]
+                if self.require_trainable:
+                    label_identity.append("complete-action-window")
+                path = self.root / "labels" / (digest(label_identity) + ".json")
                 if path.exists():
-                    result = read_json(path)["result"]
+                    intervals.extend(self._episode_intervals(record, read_json(path)["result"]))
                 else:
                     try:
                         result = teacher.annotate(reader.frames(), self.main_command, self.menu)
-                    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                        episode_intervals = self._episode_intervals(record, result)
+                    except (OSError, ValueError, TypeError, RuntimeError, KeyError) as exc:
                         write_json(path.with_suffix(".error.json"), {"episode_id": identity, "failure": type(exc).__name__})
+                        if self.require_trainable and isinstance(exc, (BudgetError, OSError)):
+                            raise
                         pending.append(identity)
                         continue
                     write_json(path, {"episode_id": identity, "menu_version": self.menu_version,
                                       "model": teacher.model, "result": result})
-                frame_steps = record["frame_steps"]
-                distinct = set()
-                for event in result["events"]:
-                    sub = event["subtask_id"]
-                    start, end = frame_steps[event["start_frame"]], frame_steps[event["evidence_frame"]]
-                    if (sub, start, end) in distinct:
-                        continue
-                    distinct.add((sub, start, end))
-                    intervals.append({"episode_id": identity, "subtask_id": sub, "start": start, "end": end})
+                    intervals.extend(episode_intervals)
             index = {"menu_version": self.menu_version, "horizon": self.horizon, "frame_stride": self.frame_stride,
                      "episodes": identities, "intervals": intervals, "pending": pending}
+            if self.require_trainable:
+                index["require_trainable"] = True
             version = digest(index)
             path = self.root / "indexes" / (version + ".json")
             if not path.exists():

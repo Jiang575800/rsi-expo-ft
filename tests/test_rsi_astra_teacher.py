@@ -1,14 +1,19 @@
 import io
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
 from expo_ft.subtasks.budget import Budget, BudgetError, BudgetExceeded
-from expo_ft.subtasks.teacher import ASTRA_MODEL, AstraInputCountError, Teacher
+from expo_ft.subtasks.teacher import (
+    ASTRA_62_MODEL,
+    ASTRA_MODEL,
+    AstraInputCountError,
+    Teacher,
+)
 
 
 def stream(data):
@@ -19,8 +24,8 @@ def count(n):
     return stream({"object": "response.input_tokens", "input_tokens": n})
 
 
-def completed(inputs, outputs, **extra):
-    return stream({"model": ASTRA_MODEL, "service_tier": "default", "status": "completed",
+def completed(inputs, outputs, *, model=ASTRA_MODEL, **extra):
+    return stream({"model": model, "service_tier": "default", "status": "completed",
                    "usage": {"input_tokens": inputs, "output_tokens": outputs},
                    "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"events":[]}'}]}],
                    **extra})
@@ -42,6 +47,22 @@ class AstraTeacherTests(unittest.TestCase):
 
     def send(self, operation="annotate"):
         return self.teacher._responses(operation, self.content, self.schema)
+
+    def test_v3_responses_count_and_charge_astra_62(self):
+        teacher = Teacher(self.teacher.root.parent, model=ASTRA_62_MODEL, api_key="test-fixture",
+                          v3_horizon=10)
+        teacher.budget = self.budget
+        for operation in ("menu", "annotate"):
+            with patch.object(teacher._opener, "open", side_effect=[
+                count(396), completed(396, 90, model=ASTRA_62_MODEL),
+            ]) as requests:
+                self.assertEqual(teacher.request_api(operation, self.content, self.schema), {"events": []})
+            endpoints = [entry.args[0].full_url for entry in requests.call_args_list]
+            self.assertEqual(endpoints, ["https://api.openai.com/v1/responses/input_tokens",
+                                         "https://api.openai.com/v1/responses"])
+            self.assertTrue(all(json.loads(entry.args[0].data)["model"] == ASTRA_62_MODEL
+                                for entry in requests.call_args_list))
+        self.assertEqual(self.budget.status()["spent_microusd"], 2 * (396 * 8 + 90 * 40))
 
     def test_exact_multimodal_count_precedes_reserved_generation(self):
         def serve(req, timeout):

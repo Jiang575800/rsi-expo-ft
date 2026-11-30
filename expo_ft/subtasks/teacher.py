@@ -7,7 +7,6 @@ import ipaddress
 import json
 import logging
 import os
-from pathlib import Path
 import re
 import struct
 import time
@@ -15,12 +14,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from functools import partial
+from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
 
 from ._storage import digest, locked, read_json, write_json
 from .budget import Budget, BudgetError
-
 
 _OPENAI_RESPONSES = "https://api.openai.com/v1/responses"
 DECISION_API = "/v1/decisions"
@@ -28,6 +29,10 @@ DECISION_MODEL = "gpt-6-luna"
 _DECISION_CONTEXT = 1_050_000
 BUDGET_MODEL = "gpt-5.4-mini-2026-03-17"
 ASTRA_MODEL = "gpt-6-astra"
+ASTRA_62_MODEL = "gpt-6.2-astra"
+ASTRA_MODELS = (ASTRA_MODEL, ASTRA_62_MODEL)
+_V3_MENU_CONTRACT = "rsi-v3-menu-1"
+_V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
 _ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
 _ASTRA_CONTEXT = 1_050_000
@@ -60,12 +65,18 @@ def _cost(input_count, output_count, input_rate, output_rate):
     return (input_count * input_rate + output_count * output_rate + 999_999) // 1_000_000
 
 
-def _astra_cost(input_count, output_count):
+def _astra_cost(input_count, output_count, model=ASTRA_MODEL):
     # 官方 Standard 美元/百万 token。长上下文价格适用于整笔请求。
     if type(input_count) is not int or input_count < 0:
         raise BudgetError("Invalid Astra input token count")
-    rates = (20_000_000, 75_000_000) if input_count > 272_000 else (10_000_000, 50_000_000)
-    return _cost(input_count, output_count, *rates)
+    input_rate, output_rate = {
+        ASTRA_MODEL: (10_000_000, 50_000_000),
+        ASTRA_62_MODEL: (8_000_000, 40_000_000),
+    }[model]
+    if input_count > 272_000:
+        input_rate *= 2
+        output_rate = output_rate * 3 // 2
+    return _cost(input_count, output_count, input_rate, output_rate)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -130,12 +141,15 @@ def _panel(observation):
 class Teacher:
     """Pass request(operation, content, schema) for deterministic local testing."""
 
-    def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None):
+    def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None, v3_horizon=None):
         self.root = Path(root) / "teacher"
         # Separate experiment arms may share the frozen task menus while keeping
         # their per-episode decisions, snapshots and failure receipts independent.
         self.menu_dir = Path(menu_dir or os.environ.get("RSI_TEACHER_MENU_DIR") or self.root / "menus")
         self.model = model or os.environ.get("RSI_TEACHER_MODEL") or BUDGET_MODEL
+        if v3_horizon is not None and (type(v3_horizon) is not int or v3_horizon < 1 or self.model != ASTRA_62_MODEL):
+            raise ValueError("第三版教师需要正整数动作窗口长度和 gpt-6.2-astra")
+        self.v3_horizon = v3_horizon
         self.endpoint = endpoint or os.environ.get("RSI_TEACHER_ENDPOINT", _OPENAI_RESPONSES)
         _is_official_endpoint(self.endpoint)
         self._opener = urllib.request.build_opener(_NoRedirect())
@@ -144,8 +158,10 @@ class Teacher:
         self.request = request or self.request_api
         if request is None:
             if os.environ.get("RSI_TEACHER_QUEUE"):
-                from .relay import queue_request
-                self.request = queue_request
+                from .relay import configured_model, queue_request
+                if self.v3_horizon is not None and configured_model() != self.model:
+                    raise ValueError("第三版需将 RSI_TEACHER_MODEL 设为 gpt-6.2-astra")
+                self.request = partial(queue_request, require_live=True) if self.v3_horizon is not None else queue_request
             elif os.environ.get("RSI_TEACHER_BUDGET"):
                 self.budget = Budget(os.environ["RSI_TEACHER_BUDGET"])
 
@@ -262,8 +278,8 @@ class Teacher:
             raise RuntimeError(f"Set {setting} for the configured teacher endpoint")
         if self.budget is None:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
-        official_astra = official and self.model == ASTRA_MODEL
-        output_limit = (_ASTRA_OUTPUT_LIMITS if self.model == ASTRA_MODEL else _OUTPUT_LIMITS)[operation]
+        official_astra = official and self.model in ASTRA_MODELS
+        output_limit = (_ASTRA_OUTPUT_LIMITS if self.model in ASTRA_MODELS else _OUTPUT_LIMITS)[operation]
         payload = {"model": self.model, "store": False, "max_output_tokens": output_limit, "input": [{"role": "user", "content": content}],
                    "text": {"format": {"type": "json_schema", "name": operation, "strict": True,
                                        "schema": schema}}}
@@ -271,7 +287,7 @@ class Teacher:
             payload["service_tier"] = "default"
             if self.model == BUDGET_MODEL:
                 payload["reasoning"] = {"effort": "none"}
-        if self.model == ASTRA_MODEL:
+        if self.model in ASTRA_MODELS:
             if any("prompt_cache_breakpoint" in part for part in content):
                 raise ValueError("Astra teacher content must have no cache write breakpoints")
             payload["reasoning"] = {"effort": "low"}
@@ -279,7 +295,7 @@ class Teacher:
             payload["prompt_cache_options"] = {"mode": "explicit"}
         if official_astra:
             count = self._astra_count(key, payload, output_limit)
-            upper_bound = _astra_cost(min(count + 64, _ASTRA_CONTEXT), output_limit)
+            upper_bound = _astra_cost(min(count + 64, _ASTRA_CONTEXT), output_limit, self.model)
         else:
             context_limit, input_rate, output_rate = _billing_bounds(endpoint, self.model)
             upper_bound = _cost(context_limit, output_limit, input_rate, output_rate)
@@ -296,7 +312,7 @@ class Teacher:
             raise BudgetError("Unconfirmed response model or service tier; reservation retained")
         usage = body.get("usage") or {}
         input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
-        actual = (_astra_cost(input_tokens, output_tokens) if official_astra else
+        actual = (_astra_cost(input_tokens, output_tokens, self.model) if official_astra else
                   _cost(input_tokens, output_tokens, input_rate, output_rate))
         self.budget.settle(reservation, actual, usage=usage)
         if body.get("status") != "completed":
@@ -307,10 +323,52 @@ class Teacher:
             raise ValueError("Teacher returned no structured output")
         return json.loads("".join(p["text"] for p in parts))
 
+    @staticmethod
+    def _validate_menu_audit(audit, subcommands):
+        if (not isinstance(audit, dict) or set(audit) != {"complete", "reason", "checks"}
+                or audit["complete"] is not True or not isinstance(audit["reason"], str)
+                or not audit["reason"].strip() or not isinstance(audit["checks"], list)):
+            raise ValueError("主命令与子命令组未通过语义审核")
+        seen = set()
+        for check in audit["checks"]:
+            if (not isinstance(check, dict) or set(check) != {"subtask_id", "preserved", "reason"}
+                    or not isinstance(check["subtask_id"], str) or check["subtask_id"] not in subcommands
+                    or check["subtask_id"] in seen or check["preserved"] is not True
+                    or not isinstance(check["reason"], str) or not check["reason"].strip()):
+                raise ValueError("子命令未通过语义审核，或审核回执不完整")
+            seen.add(check["subtask_id"])
+        if seen != set(subcommands):
+            raise ValueError("语义审核须覆盖每条子命令")
+
+    def _audit_menu(self, main_command, subcommands):
+        schema = _object(
+            complete={"type": "boolean"},
+            reason={"type": "string"},
+            checks=_array(_object(
+                subtask_id=_choice(subcommands), preserved={"type": "boolean"}, reason={"type": "string"},
+            )),
+        )
+        prompt = (
+            f"协议 {_V3_MENU_CONTRACT}。你独立审核下列机器人主命令与候选子命令组。"
+            "先从主命令提取各物体的身份、属性、初始方位、数量，以及目标位置、空间关系、"
+            "先后依赖和应达成的结果。逐一检查每条子命令是否独立保留与其阶段相关的约束，"
+            "是否引入对象替换、新要求、方位反转、歧义或主任务没有要求的动作。"
+            "判断执行该子命令时选中其他同类对象是否也说得通，以及对象移动后还能否沿用初始身份。"
+            "再核对整组是否覆盖全部必要动作、对象和关系，含只能由全组表达的约束。"
+            "每个候选 ID 恰好返回一项，reason 写出保留或丢失的条件。"
+            "若发现丢失、歧义或无法判断，标记该项 preserved=false 或整组 complete=false。"
+            "组级 reason 简述已核对的条件或缺陷。只审核，不改写。\n"
+            + json.dumps({"main": main_command, "subtasks": [
+                {"subtask_id": subtask_id, "instruction": command} for subtask_id, command in subcommands.items()
+            ]}, ensure_ascii=False)
+        )
+        return self.request("menu", [_text(prompt)], schema)
+
     def build_menu(self, main_command):
         if not isinstance(main_command, str) or not main_command.strip():
             raise ValueError("The main command must be nonempty text")
-        key = digest(main_command)
+        v3 = self.v3_horizon is not None
+        key = digest([_V3_MENU_CONTRACT, self.model, main_command]) if v3 else digest(main_command)
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
@@ -318,11 +376,25 @@ class Teacher:
                 menu = saved["menu"]
                 if saved.get("version") != digest(menu) or menu.get("MAIN") != main_command:
                     raise ValueError("Cached task menu differs from its frozen version")
+                if v3:
+                    if saved.get("contract") != _V3_MENU_CONTRACT or saved.get("model") != self.model:
+                        raise ValueError("第三版菜单审核协议或模型不匹配")
+                    self._validate_menu_audit(saved.get("audit"), {k: v for k, v in menu.items() if k != "MAIN"})
                 return menu
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
             prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
                       "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
                       "保留目标对象与位置。不要返回 MAIN。主命令：\n" + main_command)
+            if v3:
+                prompt = (
+                    f"协议 {_V3_MENU_CONTRACT}。把机器人的主命令拆成可单独执行、可从画面判断完成的英文祈使句。"
+                    "每条指令都能单独指明目标。保留该阶段所需的对象名称、属性、数量、初始方位、目标位置、"
+                    "空间关系、顺序与约束。对象移动后仍用初始身份，展开代词。"
+                    "同类对象可因颜色、位置、大小或其他条件而有别。若换一个对象也符合子命令，"
+                    "检查并补回主命令提供的辨认条件。保留原有否定和条件，遵循必要顺序，"
+                    "并让整组覆盖完整任务。用大写 ASCII 标识，用下划线分词。不要返回 MAIN。\n"
+                    + json.dumps({"main": main_command}, ensure_ascii=False)
+                )
             answer = self.request("menu", [_text(prompt)], schema)
             if not isinstance(answer, dict) or set(answer) != {"subtasks"} or not isinstance(answer["subtasks"], list):
                 raise ValueError("Invalid task menu")
@@ -335,8 +407,19 @@ class Teacher:
                         or identity in menu or not isinstance(command, str) or not command.strip()):
                     raise ValueError("Invalid or duplicate menu entry")
                 menu[identity] = command.strip()
-            write_json(path, {"main_command": main_command, "menu": menu, "model": self.model,
-                              "version": digest(menu)})
+            record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu)}
+            if v3:
+                if not 2 <= len(menu) <= 255:
+                    raise ValueError("第三版菜单须含一至 254 条可审核的子命令")
+                subcommands = {k: v for k, v in menu.items() if k != "MAIN"}
+                audit = self._audit_menu(main_command, subcommands)
+                record.update(contract=_V3_MENU_CONTRACT, subtask_order=list(subcommands), audit=audit)
+                try:
+                    self._validate_menu_audit(audit, subcommands)
+                except ValueError:
+                    write_json(self.menu_dir / "rejected" / (digest(record) + ".json"), record)
+                    raise
+            write_json(path, record)
             return menu
 
     def decision(self, observation, main_command, previous_id, menu, *, episode_id, step):
@@ -368,6 +451,8 @@ class Teacher:
                         raise ValueError("Invalid decision")
                     chosen = result["subtask_id"]
                 except (OSError, ValueError, TypeError, RuntimeError) as exc:
+                    if self.v3_horizon is not None and isinstance(exc, (OSError, RuntimeError)):
+                        raise
                     failure = type(exc).__name__
             write_json(path, {"episode": episode_id, "step": step, "menu_version": digest(menu),
                               "input_hash": signature, "id": chosen, "failure": failure,
@@ -381,26 +466,63 @@ class Teacher:
         subcommands = {k: v for k, v in menu.items() if k != "MAIN"}
         if not subcommands:
             return {"events": []}
+        horizon = self.v3_horizon
         prompt = ("下面是同一个完整回合的顺序画面，左为固定相机，右为腕部相机。"
                   "只列你判断在本回合实际完成的菜单子任务，可列多次或留空。"
                   "start_frame 是这次有效操作开始时的帧号，evidence_frame 是首次看见该次完成的帧号。"
-                  "返回帧号，不返回控制步或时间。\n"
-                  + json.dumps({"main": main_command, "subtasks": subcommands}, ensure_ascii=False))
-        content = [_text(prompt)]
-        frame_ids = set()
+                  "返回帧号，不返回控制步或时间。")
+        if horizon is not None:
+            prompt += (
+                f"协议 {_V3_ANNOTATION_CONTRACT}。从 start_frame 对应的观测开始，"
+                "到 evidence_frame 对应的观测为止，整段应当是针对同一子命令、同一目标的连续成功尝试。"
+                "起点选在这次有效动作开始之前，证据选首次清楚达到该子命令完成状态的帧。"
+                "逐个核对两端之间的画面，确认动作从起点可执行、始终推进同一个目标，"
+                "剔除先前失败、重试、反转、换对象、明显等待和无关动作。"
+                "结合首帧与两个视角追踪对象初始身份，主命令的方位不一定等于画面横向的左右。"
+                f"两端之间须有至少 {horizon} 个可切分的连续控制步，"
+                "不足时省略该段，切勿把起点提前凑长度。用 evidence 简述目标身份的跨帧依据、连续动作和完成状态。"
+                "看不清对象身份、连续性或完成状态时省略。完整主任务未成功时，仍可保留可确认完成的子任务。"
+                "同一子命令可以有多个独立完成的区间，各区间互不重叠。"
+            )
+        content = [_text(prompt + "\n" + json.dumps({"main": main_command, "subtasks": subcommands},
+                                                    ensure_ascii=False))]
+        frame_steps = {}
+        previous_step = -1
         for frame_id, step, observation in numbered_frames:
-            frame_ids.add(frame_id)
+            if horizon is not None and (
+                type(frame_id) is not int or type(step) is not int or frame_id != len(frame_steps)
+                or step <= previous_step or (frame_id == 0 and step != 0)
+            ):
+                raise ValueError("第三版重标注须提供从第 0 帧开始的连续帧号与严格递增的控制步")
+            previous_step = step
+            frame_steps[frame_id] = step
             content.extend([_text(f"frame_id={frame_id}, control_step={step}"), _panel(observation)])
-        event_schema = _object(subtask_id=_choice(subcommands), start_frame={"type": "integer"},
-                               evidence_frame={"type": "integer"})
+        fields = {"subtask_id": _choice(subcommands), "start_frame": {"type": "integer"},
+                  "evidence_frame": {"type": "integer"}}
+        if horizon is not None:
+            if previous_step < horizon:
+                return {"events": []}
+            fields["evidence"] = {"type": "string"}
+        event_schema = _object(**fields)
         result = self.request("annotate", content, _object(events=_array(event_schema)))
         if not isinstance(result, dict) or set(result) != {"events"} or not isinstance(result["events"], list):
             raise ValueError("Invalid annotation")
+        intervals = {}
         for event in result["events"]:
             if not isinstance(event, dict) or set(event) != set(event_schema["properties"]):
                 raise ValueError("Invalid annotation event fields")
-            start, evidence = event["start_frame"], event["evidence_frame"]
-            if (event["subtask_id"] not in subcommands or type(start) is not int or type(evidence) is not int
-                    or start not in frame_ids or evidence not in frame_ids or not start < evidence):
+            subtask, start, end = event["subtask_id"], event["start_frame"], event["evidence_frame"]
+            if (not isinstance(subtask, str) or subtask not in subcommands
+                    or type(start) is not int or type(end) is not int
+                    or start not in frame_steps or end not in frame_steps or start >= end):
                 raise ValueError("Unknown subtask or invalid frame reference")
+            if horizon is not None:
+                if (frame_steps[end] - frame_steps[start] < horizon
+                        or not isinstance(event["evidence"], str) or not event["evidence"].strip()):
+                    raise ValueError("第三版重标注需要完整窗口长度和可见的连续成功证据")
+                intervals.setdefault(subtask, []).append((start, end))
+        for spans in intervals.values():
+            spans.sort()
+            if any(end > next_start for (_, end), (next_start, _) in pairwise(spans)):
+                raise ValueError("同一子命令的重标注区间不能重叠")
         return result

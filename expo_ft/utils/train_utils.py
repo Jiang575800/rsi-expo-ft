@@ -59,12 +59,25 @@ class FlexibleCheckpointWeightLoader:
     ``actor_params``-wrapped trees saved by train_offline_rtc.py."""
 
     params_path: str
+    require_complete: bool = False
 
     def load(self, params: Any) -> Any:
         loaded = _restore_pi05_params(self.params_path)
         # Merge onto the reference tree, filling missing LoRA weights from init
         # (identical policy to openpi's CheckpointWeightLoader).
-        return openpi_weight_loaders._merge_params(loaded, params, missing_regex=".*lora.*")
+        missing_regex = "(?!)" if self.require_complete else ".*lora.*"
+        return openpi_weight_loaders._merge_params(loaded, params, missing_regex=missing_regex)
+
+
+def with_pi05_libero_lora(config):
+    """Use identical adapter architecture and trainable leaves in SFT and EXPO-FT."""
+    from flax import nnx
+    from openpi.shared.nnx_utils import PathRegex
+
+    model = dataclasses.replace(
+        config.model, paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m_lora"
+    )
+    return dataclasses.replace(config, model=model, freeze_filter=nnx.Not(PathRegex(".*lora.*")), ema_decay=None)
 
 
 def init_logging() -> None:
@@ -159,11 +172,14 @@ def build_pi05_config(config):
     pi05_assets_dir = agent_kwargs.pop("pi05_assets_dir", "") or None
     pi05_asset_id = agent_kwargs.pop("pi05_asset_id", "") or None
     actor_warmup = agent_kwargs.pop("pi05_actor_warmup_steps", -1)
+    pi05_lora = agent_kwargs.pop("pi05_lora", False)
     model_cls = agent_kwargs.pop("model_cls")
 
     pi05_train_config = openpi_config.get_config(
         pi05_config_name, weight_loader_path=pi05_weight_loader_path
     )
+    if pi05_lora:
+        pi05_train_config = with_pi05_libero_lora(pi05_train_config)
     if type(actor_warmup) is not int or actor_warmup < -1:
         raise ValueError("pi05_actor_warmup_steps must be -1 or a nonnegative number of actor updates")
     if actor_warmup >= 0:
@@ -176,7 +192,7 @@ def build_pi05_config(config):
         # train_offline_rtc.py-style ("actor_params") checkpoint trees.
         pi05_train_config = dataclasses.replace(
             pi05_train_config,
-            weight_loader=FlexibleCheckpointWeightLoader(pi05_weight_loader_path),
+            weight_loader=FlexibleCheckpointWeightLoader(pi05_weight_loader_path, require_complete=pi05_lora),
         )
     if pi05_assets_dir or pi05_asset_id:
         from openpi.training.config import AssetsConfig

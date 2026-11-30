@@ -23,7 +23,7 @@ from expo_ft.agents.alg.agent import initialize_checkpoint_dir
 from expo_ft.agents.alg.expo_ft import EXPOLearner, restore_checkpoint, save_checkpoint
 from expo_ft.data.batch_processor import BatchProcessor
 from expo_ft.data.replay_buffer import PiReplayBuffer
-from expo_ft.libero_driver import read_tasks, run_training
+from expo_ft.libero_driver import collect_episode, read_tasks, run_training
 from expo_ft.subtasks import Teacher
 from test_rsi_actor import ActorHarness, learner
 
@@ -89,7 +89,7 @@ def encode(row):
             "tokenized_prompt_mask": np.ones(1, bool)}
 
 
-def components(device_count):
+def components(device_count, *, batch_size=None, utd_ratio=2, critic_task_count=2):
     base = learner(device_count)
     actor = base.actor
     actor.calls = []
@@ -104,11 +104,12 @@ def components(device_count):
     network = TinyNetwork({"w": jax.device_put(jnp.zeros(1), replicated)})
     shared = JointHarness(actor, base.actor_train_state, base.target_actor_params, base.data_sharding, base.rng,
                           critic=network, edit_actor=network, batch_encoder=network, temp=network)
-    replay = PiReplayBuffer(np.zeros(7), 256, cfg, resize_size=2, replan_steps=1, critic_task_count=2)
+    replay = PiReplayBuffer(np.zeros(7), 256, cfg, resize_size=2, replan_steps=1, critic_task_count=critic_task_count)
     replay.seed(27)
     shared = shared.replace(actor_train_state=jax.device_put(shared.actor_train_state, replicated),
                             target_actor_params=jax.device_put(shared.target_actor_params, replicated))
-    processor = BatchProcessor(replay, None, base.data_sharding, max(4, 2 * device_count), 2, 0., True, False)
+    processor = BatchProcessor(replay, None, base.data_sharding, batch_size or max(4, 2 * device_count),
+                               utd_ratio, 0., True, False)
     return shared, processor
 
 
@@ -117,6 +118,42 @@ def read(path):
 
 
 class JointRunTests(unittest.TestCase):
+    def test_v3_full_main_batch_and_extra_auxiliary_batch_through_compiled_learner(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "task.json"
+            manifest.write_text(json.dumps({"tasks": [
+                {"id": "cup", "main_command": COMMANDS[0], "demo_path": "unused.h5"},
+            ]}))
+            tasks = read_tasks(manifest, {"max_episode_steps": 45, "train_init_ids": [2], "test_init_ids": [7]})
+            flags = SimpleNamespace(
+                libero_experiment_v3=True, libero_manifest=manifest, seed=7,
+                config=SimpleNamespace(pi05_weight_loader_path="toy", pi05_config_name="toy", pi05_lora=True),
+                replan_steps=1, decision_enabled=False, hindsight_enabled=True, lambda_sub=1.0,
+                batch_size=64, utd_ratio=1, sub_batch_size=16, num_batch=1, update_type="step",
+                num_updates=0, step_interval=40, libero_eval_only=False, libero_eval_episodes=1,
+                max_steps=80, checkpoint_buffer=False, checkpoint_model=True, checkpoint_interval=0,
+            )
+            agent, processor = components(1, batch_size=64, utd_ratio=1, critic_task_count=0)
+            demo = TableEnv(tasks[0].config, split="train", seed=7)
+            demo.end = 6
+            rows = []
+            collect_episode(demo, lambda _: np.zeros((3, 7)), 1, 6, "demo", rows.append)
+            processor.replay_buffer.insert_dataset(rows)
+            teacher = SimpleNamespace(
+                model="fixture", build_menu=lambda main: {"MAIN": main, "PART": "grasp the object"},
+                annotate=lambda *args: {"events": [{"subtask_id": "PART", "start_frame": 0, "evidence_frame": 1}]},
+            )
+            manager = SimpleNamespace(wait_until_finished=lambda: None)
+            with patch("expo_ft.env.libero_pro_adapter.LiberoProEnv", TableEnv), patch("expo_ft.subtasks.Teacher", return_value=teacher):
+                run_training(flags, tasks, agent, processor, manager, lambda *a: None, root, 0)
+            summary = read(root / "training-summary.json")
+            self.assertEqual(summary["updates"], 2)
+            self.assertEqual(summary["used_critic_samples"], 128)
+            self.assertEqual(summary["used_main_windows"], 128)
+            self.assertEqual(summary["used_aux_windows"], 16)
+            self.assertIn("actor_sub_loss", summary["last_losses"])
+
     def test_one_inference_device_to_four_training_devices(self):
         # Device count is fixed at JAX startup. Run the same production host path in a fresh process.
         probe = (

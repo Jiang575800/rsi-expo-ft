@@ -8,17 +8,15 @@ import gzip
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-from expo_ft.subtasks import Teacher
-from expo_ft.subtasks import relay
+from expo_ft.subtasks import Teacher, relay
 from expo_ft.subtasks._storage import write_json
 from expo_ft.subtasks.budget import Budget, BudgetError
-
 
 OFFICIAL = "https://api.openai.com/v1/responses"
 # Trisol 每次 exec 的 stdout 限制为 256 KiB，base64 后仍须低于此值。
@@ -141,7 +139,29 @@ else:
 ''', target, offset, base64.b64encode(part).decode(), len(raw), sha)
 
 
-def serve(journal, key):
+def stream_requests(queue, receipts, teacher):
+    from scripts.libero_pro.queue_stream import open_stream
+
+    job = os.environ["RSI_TRISOL_JOB"]
+    team = os.environ["RSI_TRISOL_TEAM"]
+    command = ["bohr", "trisol", "train", "exec", job, "--team", team, "--no-input", "-i", "--"]
+    with open_stream(command, queue, child_environment()) as stream:
+        while True:
+            work = stream.next({"budget": budget_heartbeat(teacher.budget), "model": relay.configured_model(),
+                                "decision_backend": relay.DECISION_BACKEND})
+            if work is None:
+                return
+            if work:
+                identity, blob = work
+                try:
+                    receipt = relay.process_one(identity, relay.decode_envelope(blob), receipts,
+                                                teacher.request_api, teacher.budget)
+                except (ValueError, TypeError, KeyError, EOFError, gzip.BadGzipFile):
+                    receipt = {"id": identity, "error": "invalid"}
+                stream.publish(receipt)
+
+
+def serve(journal, key, *, transport="poll"):
     raw_budget = os.environ.get("RSI_TEACHER_BUDGET", "")
     if not raw_budget or not Path(raw_budget).is_absolute():
         raise BudgetError("本机必须指定本轮已初始化的绝对账本路径")
@@ -162,6 +182,8 @@ def serve(journal, key):
         print("本机教师已连接本轮费用账本，等待实验队列。", flush=True)
         while True:
             try:
+                if transport == "stream":
+                    return stream_requests(relay.queue_directory(), receipts, teacher)
                 work = pending(budget_heartbeat(teacher.budget))
                 if work is None:
                     return
@@ -183,9 +205,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--key-source", choices=("env", "dialog", "terminal"), required=True)
     parser.add_argument("--journal", type=Path, required=True)
+    parser.add_argument("--transport", choices=("poll", "stream"), default="poll")
     args = parser.parse_args()
     os.umask(0o077)
-    serve(args.journal.resolve(), get_key(args.key_source))
+    serve(args.journal.resolve(), get_key(args.key_source), transport=args.transport)
 
 
 if __name__ == "__main__":

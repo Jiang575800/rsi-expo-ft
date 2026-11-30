@@ -128,6 +128,144 @@ def test_manifest_joins_tasks_and_rejects_ambiguous_task_identity(tmp_path):
         read_tasks(path, common)
 
 
+def test_v3_retains_64_main_examples_and_updates_every_40_global_steps(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import expo_ft.libero_driver as driver
+    from expo_ft.env import libero_pro_adapter
+    import expo_ft.subtasks as subtasks
+
+    jax = pytest.importorskip("jax")
+    pytest.importorskip("openpi")
+    pytest.importorskip("expo_ft.agents")
+    manifest = tmp_path / "task.json"
+    manifest.write_text('{}')
+    task = SimpleNamespace(id="cups", main_command=TableEnv.main_command, config=None)
+    flags = SimpleNamespace(
+        libero_experiment_v3=True, libero_manifest=manifest, seed=42,
+        config=SimpleNamespace(pi05_weight_loader_path="test-lora", pi05_config_name="test"),
+        replan_steps=5, decision_enabled=False, hindsight_enabled=True, lambda_sub=1.0,
+        batch_size=64, utd_ratio=1, sub_batch_size=16, num_batch=1, update_type="step",
+        num_updates=0, step_interval=40, libero_eval_only=False, libero_eval_episodes=30,
+        max_steps=120, checkpoint_buffer=False, checkpoint_model=False,
+    )
+    rows, observed, evaluations = [], [], []
+    critic = {"actions": np.zeros((64, 7))}
+    main = {"actions": np.ones((64, 10, 7))}
+    expected_sub = {"full_actions": np.ones((16, 10, 7))}
+
+    class Env(TableEnv):
+        def __init__(self, config, **kwargs):
+            super().__init__(55)
+
+        def close(self):
+            pass
+
+    class Archive:
+        window_count = 0
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def begin(self, *args):
+            return SimpleNamespace(append=lambda *a: None, seal=lambda: None, save_partial=lambda: None)
+
+        def publish(self, teacher, completed):
+            self.window_count = 10
+            return {"version": str(len(completed))}
+
+        def sample(self, count, rng):
+            return [None] * count
+
+    class Agent:
+        rng = jax.random.PRNGKey(42)
+        actor = SimpleNamespace(replicated_sharding=None, input_transforms=None, input_model_transforms=None)
+        action_dim = 7
+        action_horizon = 10
+
+        def replace(self, **changes):
+            return self
+
+        def sample_actions(self, obs):
+            return np.ones((10, 7)), self, {}
+
+        def update(self, agent, batch, utd, actor_batch, *, sub_actor_batch=None, lambda_sub=0.0):
+            assert batch is critic and utd == 1 and actor_batch is main
+            assert sub_actor_batch is None or sub_actor_batch is expected_sub
+            observed.append((len(rows), lambda_sub, sub_actor_batch is not None))
+            return self, {"actor_loss": 0.0}
+
+    monkeypatch.setattr(libero_pro_adapter, "LiberoProEnv", Env)
+    monkeypatch.setattr(subtasks, "EpisodeArchive", Archive)
+    monkeypatch.setattr(subtasks, "Teacher", lambda **kw: SimpleNamespace(
+        build_menu=lambda command: {"MAIN": command, "CUP": "move cup"},
+    ))
+    def evaluate(agent, tasks, count, seed, replan_steps, split, **kwargs):
+        evaluations.append((count, split))
+        return {}
+
+    monkeypatch.setattr(driver, "evaluate", evaluate)
+    monkeypatch.setattr(driver, "encode_aux_batch", lambda raw, *a: expected_sub if len(raw) == 16 else None)
+    processor = SimpleNamespace(on_episode_start=lambda: None, insert_transition=rows.append,
+                                on_episode_done=lambda success: None,
+                                next_batch=lambda rng: (critic, main, rng))
+    driver.run_training(flags, [task], Agent(), processor, None, None, tmp_path, 0)
+    assert observed == [(40, 0.0, False), (80, 1.0, True), (120, 1.0, True)]
+    assert evaluations == [(30, "test")]
+    assert {row["observations"]["prompt"] for row in rows} == {task.main_command}
+    summary = json.loads((tmp_path / "training-summary.json").read_text())
+    assert (summary["used_critic_samples"], summary["used_main_windows"], summary["used_aux_windows"]) == (192, 192, 32)
+
+
+def test_v3_archive_retries_invalid_slices_and_uses_actions_before_evidence(tmp_path):
+    from types import SimpleNamespace
+
+    from expo_ft.subtasks import EpisodeArchive
+
+    main = TableEnv.main_command
+    archive = EpisodeArchive(tmp_path, main, {"MAIN": main, "CUP": "move cup"},
+                             horizon=10, frame_stride=5, require_trainable=True)
+    env = TableEnv(20)
+    writer = archive.begin(1, env.observation())
+    for step in range(20):
+        obs, reward, done, truncated = env.step(np.ones(7))
+        writer.append(np.full(7, step / 20), obs, reward, done, not done, "MAIN", step // 5)
+    writer.seal()
+    event = {"subtask_id": "CUP", "start_frame": -1, "evidence_frame": 3}
+    teacher = SimpleNamespace(model="fixture", annotate=lambda *a: {"events": [event]})
+    assert archive.publish(teacher, [1])["pending"] == [1]
+    event["start_frame"] = 2  # Only five actions before the evidence observation.
+    assert archive.publish(teacher, [1])["pending"] == [1]
+    event["start_frame"] = 1  # Controls 5 through 14 are the complete 10-action window.
+    assert archive.publish(teacher, [1])["windows"] == 1
+    sample, = archive.sample(1, np.random.default_rng(42))
+    assert sample["state"][0] == 5 and sample["prompt"] == "move cup"
+    np.testing.assert_allclose(sample["actions"][:, 0], np.arange(5, 15) / 20)
+
+
+def test_v3_archive_propagates_transport_failure(tmp_path):
+    from types import SimpleNamespace
+
+    from expo_ft.subtasks import EpisodeArchive
+
+    main = TableEnv.main_command
+    archive = EpisodeArchive(tmp_path, main, {"MAIN": main, "CUP": "move cup"},
+                             horizon=10, frame_stride=5, require_trainable=True)
+    env = TableEnv(10)
+    writer = archive.begin(1, env.observation())
+    for step in range(10):
+        obs, reward, done, _ = env.step(np.ones(7))
+        writer.append(np.ones(7), obs, reward, done, not done, "MAIN", step // 5)
+    writer.seal()
+
+    def lost_link(*args):
+        raise ConnectionError("teacher link lost")
+
+    with pytest.raises(ConnectionError, match="teacher link lost"):
+        archive.publish(SimpleNamespace(model="fixture", annotate=lost_link), [1])
+
+
 @pytest.mark.parametrize("suite,expected", [("libero_90", [0, 0]), ("libero_90_swap", [0, 1])])
 @pytest.mark.parametrize("sft_only", [False, True])
 def test_evaluation_environment_reset_history(suite, expected, sft_only):
