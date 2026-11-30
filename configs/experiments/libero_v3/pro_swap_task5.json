@@ -1,0 +1,83 @@
+{
+  "schema_version": 2,
+  "experiment_id": "libero-pro-10-swap-task5-v3-r1-seed42",
+  "code_base": "d677dc6",
+  "openpi_revision": "46407a41183b037313a383ff679683f2773b766d",
+  "task": {
+    "id": "libero_pro_10_swap_task_5",
+    "task_id": 5,
+    "train_suite": "libero_10_swap",
+    "test_suite": "libero_10_swap",
+    "main_command": "pick up the book and place it in the back compartment of the caddy",
+    "demo_path": "libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5",
+    "demo_url": "https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets/resolve/f13aa24a3da8c43c7225569f28c562979fa0e35a/libero_10/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy_demo.hdf5",
+    "demo_sha256": "2e0127d0cf73afceacc2c0854e505d5743b6d3d5aaf5572c842f84c6a1c8173b",
+    "demo_ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+    "train_init_ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    "test_init_ids": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49],
+    "max_episode_steps": 520,
+    "settle_steps": 10
+  },
+  "seed": 42,
+  "fsdp_devices": 4,
+  "sft": {
+    "official_checkpoint": "gs://openpi-assets/checkpoints/pi05_libero",
+    "base_config": "pi05_libero",
+    "asset_id": "physical-intelligence/libero",
+    "batch_size": 64,
+    "steps": 1000,
+    "warmup_steps": 100,
+    "peak_lr": 5e-05,
+    "decay_lr": 5e-06,
+    "num_workers": 2,
+    "save_interval": 500,
+    "num_demos": 30
+  },
+  "online": {
+    "max_steps": 10000,
+    "update_type": "episode",
+    "updates_per_episode": 4,
+    "batch_size": 64,
+    "utd_ratio": 20,
+    "sub_batch_size": 16,
+    "lambda_sub": 1.0,
+    "replan_steps": 5,
+    "actor_warmup_steps": 0,
+    "checkpoint_interval": 5200,
+    "eval_episodes": 30,
+    "publish_episodes": 1
+  },
+  "teacher": {
+    "menu_audit_retries": 1,
+    "transport": "stream",
+    "decision_model": "gpt-6-luna",
+    "decision_endpoint": "/v1/decisions",
+    "responses_model": "gpt-6.2-astra",
+    "responses_endpoint": "/v1/responses"
+  },
+  "arms": {
+    "sft-eval": {
+      "decision": false,
+      "hindsight": false
+    },
+    "baseline": {
+      "decision": false,
+      "hindsight": false
+    },
+    "both": {
+      "decision": true,
+      "hindsight": true
+    }
+  },
+  "environment_provenance": {
+    "repository": "https://github.com/Zxy-MLlab/LIBERO-PRO",
+    "revision": "eafdb809426b13153aa1e4c42d6601844217dfec",
+    "dataset_revision": "c86fc3b8293185a6f373677018ff3e37f8391602",
+    "bddl_url": "https://huggingface.co/datasets/zhouxueyang/LIBERO-Pro/resolve/c86fc3b8293185a6f373677018ff3e37f8391602/bddl_files/libero_10_swap/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy.bddl",
+    "bddl_sha256": "3f9677df26af84b85bc1db4ac9818c5b608e710712677e8d728f7d24d10e881c",
+    "init_url": "https://huggingface.co/datasets/zhouxueyang/LIBERO-Pro/resolve/c86fc3b8293185a6f373677018ff3e37f8391602/init_files/libero_10_swap/STUDY_SCENE1_pick_up_the_book_and_place_it_in_the_back_compartment_of_the_caddy.pruned_init",
+    "init_sha256": "3de465f6ede09c69e0f962a3aed8e7b19361c5de34c59f30757f105f7809562a",
+    "demonstration_suite": "libero_10",
+    "rollout_suite": "libero_10_swap"
+  }
+}
