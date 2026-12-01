@@ -41,7 +41,8 @@
   },
   "sft_gate": {
     "episodes": 10,
-    "min_successes": 4
+    "min_successes": 3,
+    "max_successes": 9
   },
   "online": {
     "max_steps": 10000,

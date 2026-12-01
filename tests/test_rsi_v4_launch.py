@@ -23,6 +23,7 @@ def test_arms_differ_only_by_teachers(config, limits, tmp_path):
     assert "sft" in commands
     assert spec["sft"]["num_demos"] == len(task["demo_ids"]) == 30
     assert spec["sft"]["batch_size"] == 65 and spec["fsdp_devices"] == 5
+    assert spec["sft_gate"] == {"episodes": 10, "min_successes": 3, "max_successes": 9}
     assert spec["gpu"]["render_gpu"] == 4
     assert spec["gpu"]["physics"] == "native" and spec["gpu"]["render_backend"] == "egl"
     assert set(commands["both"]) - set(commands["baseline"]) == {"--run_name=both", "--decision_enabled", "--hindsight_enabled"}
@@ -172,8 +173,9 @@ def write_evaluation(output, task, stage, successes):
     (output / "runs" / stage / name).write_text(json.dumps(result))
 
 
-@pytest.mark.parametrize("name", ["libero90_task28", "pro_swap_task5"])
-def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(name, launch, tmp_path, monkeypatch):
+@pytest.mark.parametrize("name,gate_successes", [("libero90_task28", 3), ("pro_swap_task5", 9)])
+def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(name, gate_successes, launch, tmp_path,
+                                                                       monkeypatch):
     spec = run.load_config(CONFIGS / f"{name}.json")
     expected_task = spec["task"]
     output = tmp_path / name
@@ -204,7 +206,7 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
         assert (params / "shard").read_text() == expected_task["id"]
         assert f"--config.pi05_weight_loader_path={params}" in command
         assert env["MUJOCO_GL"] == "egl"
-        write_evaluation(output, expected_task, arm, 4 if arm == "sft-eval" else 0)
+        write_evaluation(output, expected_task, arm, gate_successes if arm == "sft-eval" else 0)
 
     monkeypatch.setattr(run.subprocess, "run", train)
     launch(name, "all", output, "--render-gpu", 0)
@@ -224,10 +226,12 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
     assert manifest["sft_params_sha256"] == proof["params_sha256"]
     gate = json.loads((output / "sft-eval.complete.json").read_text())
     assert gate["sft_params_sha256"] == proof["params_sha256"]
-    assert (gate["passed"], gate["successes"], gate["episodes"]) == (True, 4, 10)
+    assert (gate["passed"], gate["successes"], gate["episodes"]) == (True, gate_successes, 10)
+    assert (gate["min_successes"], gate["max_successes"]) == (3, 9)
 
 
-def test_failed_sft_gate_blocks_online_stages_including_resume(launch, tmp_path, monkeypatch):
+@pytest.mark.parametrize("successes", [2, 10])
+def test_failed_sft_gate_blocks_online_stages_including_resume(successes, launch, tmp_path, monkeypatch):
     name = "libero90_task28"
     task = run.load_config(CONFIGS / f"{name}.json")["task"]
     output = tmp_path / name
@@ -243,18 +247,18 @@ def test_failed_sft_gate_blocks_online_stages_including_resume(launch, tmp_path,
         else:
             assert "--run_name=sft-eval" in command
             stages.append("sft-eval")
-            write_evaluation(output, task, "sft-eval", 3)
+            write_evaluation(output, task, "sft-eval", successes)
 
     monkeypatch.setattr(run.subprocess, "run", execute)
-    with pytest.raises(SystemExit, match="3/10"):
+    with pytest.raises(SystemExit, match=f"{successes}/10"):
         launch(name, "all", output)
     launch(name, "sft-eval", output)
     for stage in ("baseline", "both"):
-        with pytest.raises(SystemExit, match="3/10"):
+        with pytest.raises(SystemExit, match=f"{successes}/10"):
             launch(name, stage, output, "--resume")
     assert stages == ["sft", "sft-eval"]
     gate = json.loads((output / "sft-eval.complete.json").read_text())
-    assert (gate["passed"], gate["successes"], gate["episodes"]) == (False, 3, 10)
+    assert (gate["passed"], gate["successes"], gate["episodes"]) == (False, successes, 10)
     assert not (output / "baseline.complete.json").exists()
     assert not (output / "both.complete.json").exists()
 

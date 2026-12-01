@@ -43,8 +43,8 @@ def load_config(path):
             not 0 <= sft["warmup_steps"] < sft["steps"] or sft["save_interval"] < 1 or
             not math.isfinite(sft["peak_lr"]) or not 0 < sft["decay_lr"] <= sft["peak_lr"]):
         raise ValueError("任务 LoRA 训练配置无效")
-    if spec.get("sft_gate") != {"episodes": 10, "min_successes": 4} or len(task["train_init_ids"]) < 10:
-        raise ValueError("SFT 须在 10 个训练初态上评估，至少成功 4 局方可开始在线训练")
+    if spec.get("sft_gate") != {"episodes": 10, "min_successes": 3, "max_successes": 9} or len(task["train_init_ids"]) < 10:
+        raise ValueError("SFT 须在 10 个训练初态上评估，成功 3–9 局方可开始在线训练")
     if (online["update_type"], online["step_interval"], online["warmup_complete_episodes"], online["timeout_target"],
             online["batch_size"], online["sub_batch_size"], online["utd_ratio"], online["eval_episodes"],
             online["replan_steps"], online["publish_episodes"]) != ("episode", 40, 10, "terminal_zero", 65, 15, 20, 30, 5, 1):
@@ -204,7 +204,7 @@ def openpi_environment(manifest):
 def sft_gate_result(result, manifest):
     spec = manifest["experiment"]
     task, gate = spec["task"], spec["sft_gate"]
-    episodes, minimum = gate["episodes"], gate["min_successes"]
+    episodes = gate["episodes"]
     data = json.loads(result.read_text())
     if data["split"] != "train" or data["sft_only"] is not True or data["teacher_calls"] != 0:
         raise ValueError("SFT 门槛须使用训练初态、主命令和零教师调用")
@@ -217,8 +217,8 @@ def sft_gate_result(result, manifest):
     successes = sum(trial["success"] for trial in trials)
     if report["successes"] != successes or report["episodes"] != episodes:
         raise ValueError("SFT 逐局结果与汇总不符")
-    return dict(sft_params_sha256=manifest["sft_params_sha256"], episodes=episodes,
-                successes=successes, min_successes=minimum, passed=successes >= minimum)
+    return dict(sft_params_sha256=manifest["sft_params_sha256"], **gate, successes=successes,
+                passed=gate["min_successes"] <= successes <= gate["max_successes"])
 
 
 def run_stage(stage, output, manifest, resume, *, lock_fd=None):
@@ -300,7 +300,8 @@ def main():
             return
         gate = run_stage("sft-eval", output, manifest, False, lock_fd=lock.fileno())
         outcome = "通过" if gate["passed"] else "未通过"
-        score = f"SFT 评估成功 {gate['successes']}/{gate['episodes']} 局，{outcome}继续训练门槛（至少成功 {gate['min_successes']} 局）"
+        score = (f"SFT 评估成功 {gate['successes']}/{gate['episodes']} 局，{outcome}继续训练门槛"
+                 f"（成功 {gate['min_successes']}–{gate['max_successes']} 局，优先 3–5 局）")
         if args.stage == "sft-eval":
             print(score, flush=True)
             return
