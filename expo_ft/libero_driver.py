@@ -24,6 +24,7 @@ def collect_episode(
     *,
     menu=None,
     decide=None,
+    decision_interval_blocks=5,
     archive=None,
     reset_id=None,
     timeout_target=None,
@@ -31,6 +32,8 @@ def collect_episode(
     """Execute actual controls. env emits o(t+1), reward(t) and the two terminal flags."""
     if replan_steps < 1 or budget < 1:
         raise ValueError("Expected positive replan interval and interaction budget")
+    if decision_interval_blocks < 1:
+        raise ValueError("Teacher decision interval must be positive")
     if timeout_target not in (None, "terminal_zero", "legacy_skip"):
         raise ValueError(f"Unknown timeout_target {timeout_target}")
     end_reason = None
@@ -45,7 +48,7 @@ def collect_episode(
     decisions = []
     terminated = truncated = False
     while steps < budget and not (terminated or truncated):
-        if decide is not None and blocks and blocks % 5 == 0:
+        if decide is not None and blocks and blocks % decision_interval_blocks == 0:
             try:
                 active = decide(obs, main, active, menu, episode_id=episode_id, step=steps)
             except (OSError, RuntimeError):
@@ -382,7 +385,7 @@ def isolate_v4_uncommitted(out, start_step, attempt):
 def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_dir, start_step):
     """LIBERO synchronous host loop. All task episodes update the same EXPOLearner."""
     import jax
-    from expo_ft.env.libero_pro_adapter import LiberoProEnv
+    from expo_ft.env.libero_pro_adapter import LiberoProEnv, episode_step_limit
     from expo_ft.subtasks import EpisodeArchive, Teacher
     from expo_ft.subtasks.teacher import DECISION_API, DECISION_MODEL
 
@@ -448,7 +451,11 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     if experiment_v3:
         settings.pop("step_interval")
         settings.update(experiment_version=3, pi05_lora=getattr(flags.config, "pi05_lora", False))
+    decision_interval_blocks = 5
     if experiment_v4:
+        if flags.decision_enabled and episode_step_limit(tasks[0].config, "train") == 60:
+            decision_interval_blocks = 2
+            settings["decision_interval_blocks"] = decision_interval_blocks
         settings.update(experiment_version=4, pi05_lora=flags.config.pi05_lora,
                         warmup_complete_episodes=flags.warmup_complete_episodes,
                         timeout_target=flags.timeout_target, max_steps=flags.max_steps,
@@ -753,6 +760,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                     record,
                     menu=menus[tid],
                     decide=teacher.decision if flags.decision_enabled else None,
+                    decision_interval_blocks=decision_interval_blocks,
                     archive=archives[tid],
                     timeout_target=flags.timeout_target if experiment_v4 else None,
                 )

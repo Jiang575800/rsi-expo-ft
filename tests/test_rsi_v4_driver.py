@@ -45,6 +45,35 @@ def test_terminal_zero_and_global_budget(success, limit, budget, cause, mask, co
     assert all(not row["dones"] and row["masks"] == 1 for row in rows[:-1])
 
 
+@pytest.mark.parametrize("terminal_step,budget,call_steps", [
+    (60, 60, [10, 20, 30, 40, 50]),
+    (10, 60, []),
+    (60, 20, [10]),
+])
+def test_short_rollout_teacher_runs_every_two_blocks_before_episode_end(terminal_step, budget, call_steps):
+    class Env:
+        main_command = "close drawer"
+
+        def reset(self):
+            self.step_count = 0
+            return {}
+
+        def step(self, action):
+            self.step_count += 1
+            return {}, 0.0, False, self.step_count == terminal_step
+
+    calls = []
+
+    def decide(obs, main, previous, menu, *, episode_id, step):
+        calls.append(step)
+        return "MAIN"
+
+    info = collect_episode(Env(), lambda _: np.zeros((5, 7)), 5, budget, "ep", lambda _: None,
+                           decide=decide, decision_interval_blocks=2)
+    assert calls == call_steps
+    assert [decision["step"] for decision in info["decisions"]] == call_steps
+
+
 def test_settlement_survives_resume_and_does_not_charge_warmup_or_partial():
     import json
 
