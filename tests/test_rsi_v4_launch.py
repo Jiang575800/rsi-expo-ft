@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from expo_ft.env.libero_gpu import configure_egl, render_options
+from expo_ft.env.libero_gpu import configure_egl, render_options, require_gpus
 from scripts.libero_v4 import run
 
 
@@ -22,12 +22,16 @@ def test_arms_differ_only_by_teachers(config, limits, tmp_path):
     assert list(spec["arms"]) == ["baseline", "both"]
     assert "sft" in commands
     assert spec["sft"]["num_demos"] == len(task["demo_ids"]) == 30
+    assert spec["sft"]["batch_size"] == 65 and spec["fsdp_devices"] == 5
+    assert spec["gpu"]["render_gpu"] == 4
     assert spec["gpu"]["physics"] == "native" and spec["gpu"]["render_backend"] == "egl"
     assert set(commands["both"]) - set(commands["baseline"]) == {"--run_name=both", "--decision_enabled", "--hindsight_enabled"}
     assert set(commands["baseline"]) - set(commands["both"]) == {"--run_name=baseline"}
     assert "--libero_sft_only" in commands["sft-eval"]
     for stage in ("sft-eval", "baseline", "both"):
         cmd = commands[stage]
+        assert f"--libero_eval_episodes={10 if stage == 'sft-eval' else 30}" in cmd
+        assert {"--fsdp_devices=5", "--batch_size=65", "--sub_batch_size=15"} <= set(cmd)
         assert "--libero_experiment_v4" in cmd and "--config.pi05_weight_loader_path=/weights" in cmd
         assert "--warmup_complete_episodes=10" in cmd and "--num_updates=0" in cmd and "--step_interval=40" in cmd
         assert "--config.td_candidate_mode=filtered_seed" in cmd and "--timeout_target=terminal_zero" in cmd
@@ -48,12 +52,23 @@ def test_sft_moved_or_modified(tmp_path):
 
 
 def test_egl_mapping(monkeypatch):
-    env = {"CUDA_VISIBLE_DEVICES": "2,4,6,7"}
-    assert configure_egl(env, {"render_gpu": 1}) == 4
+    env = {"CUDA_VISIBLE_DEVICES": "2,4,6,7,8"}
+    assert configure_egl(env, {"render_gpu": 4}) == 8
     for key, value in env.items():
         monkeypatch.setenv(key, value)
-    assert render_options(SimpleNamespace(render_backend="egl")) == {"render_gpu_device_id": 4}
+    assert render_options(SimpleNamespace(render_backend="egl")) == {"render_gpu_device_id": 8}
     assert render_options(SimpleNamespace()) == {}
+
+
+def test_require_five_gpu_devices(monkeypatch):
+    cards = [SimpleNamespace(platform="gpu") for _ in range(5)]
+    monkeypatch.setitem(sys.modules, "jax", SimpleNamespace(local_devices=lambda: cards))
+    assert require_gpus(5) == cards
+    with pytest.raises(RuntimeError, match="4 张"):
+        require_gpus(4)
+    cards[-1].platform = "cpu"
+    with pytest.raises(RuntimeError, match="5 张"):
+        require_gpus(5)
 
 
 def test_baseline_needs_no_proxy_and_reuses_completion(tmp_path, monkeypatch):
@@ -93,7 +108,7 @@ def test_paired_result_joins_test_states_and_checks_integrity(tmp_path):
 
 def test_egl_attestation_rejects_software_renderer(monkeypatch, tmp_path):
     from expo_ft.env import libero_gpu
-    task = SimpleNamespace(render_backend="egl", fsdp_devices=4, render_gpu=1, infer_gpu=0)
+    task = SimpleNamespace(render_backend="egl", fsdp_devices=5, render_gpu=4, infer_gpu=0)
     wrapper = SimpleNamespace(sim=SimpleNamespace(_render_context_offscreen=SimpleNamespace(
         gl_ctx=SimpleNamespace(make_current=lambda: None))))
     gl = SimpleNamespace(GL_VENDOR=1, GL_RENDERER=2, glGetString=lambda key: b"Mesa")
@@ -146,6 +161,17 @@ def launch(tmp_path, monkeypatch):
     return invoke
 
 
+def write_evaluation(output, task, stage, successes):
+    sft_only = stage == "sft-eval"
+    init_ids = task["train_init_ids"][:10] if sft_only else task["test_init_ids"]
+    trials = [dict(init_id=init_id, success=index < successes, command=task["main_command"], steps=60)
+              for index, init_id in enumerate(init_ids)]
+    result = dict(tasks={task["id"]: dict(trials=trials, successes=successes, episodes=len(trials))},
+                  split="train" if sft_only else "test", sft_only=sft_only, teacher_calls=0)
+    name = "sft-evaluation.json" if sft_only else "evaluation.json"
+    (output / "runs" / stage / name).write_text(json.dumps(result))
+
+
 @pytest.mark.parametrize("name", ["libero90_task28", "pro_swap_task5"])
 def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(name, launch, tmp_path, monkeypatch):
     spec = run.load_config(CONFIGS / f"{name}.json")
@@ -164,6 +190,8 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
             assert tasks[0]["demo_ids"] == expected_task["demo_ids"] == list(range(30))
             assert Path(tasks[0]["demo_path"]) == tmp_path / "demos" / expected_task["demo_path"]
             assert Path(source["official_params"]) == tmp_path / "official/params"
+            assert source["experiment"]["fsdp_devices"] == 5
+            assert source["experiment"]["sft"]["batch_size"] == 65
             params = Path(source["sft_final_params"])
             params.mkdir(parents=True)
             (params / "shard").write_text(expected_task["id"])
@@ -176,27 +204,65 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
         assert (params / "shard").read_text() == expected_task["id"]
         assert f"--config.pi05_weight_loader_path={params}" in command
         assert env["MUJOCO_GL"] == "egl"
-        trials = [dict(init_id=i, success=False, command=expected_task["main_command"])
-                  for i in expected_task["test_init_ids"]]
-        result = dict(tasks={expected_task["id"]: dict(trials=trials)}, split="test", sft_only=False, teacher_calls=0)
-        (output / "runs" / arm / "evaluation.json").write_text(json.dumps(result))
+        write_evaluation(output, expected_task, arm, 4 if arm == "sft-eval" else 0)
 
     monkeypatch.setattr(run.subprocess, "run", train)
     launch(name, "all", output, "--render-gpu", 0)
     launch(name, "all", output, "--render-gpu", 0)
-    assert stages == ["sft", "baseline", "both"]
+    assert stages == ["sft", "sft-eval", "baseline", "both"]
     assert (output / "paired-evaluation.json").is_file()
     manifest = json.loads((output / "run-manifest.json").read_text())
     task = json.loads((output / "task.json").read_text())["tasks"][0]
     assert task["bddl_sha256"] == spec["environment_provenance"]["bddl_sha256"]
     assert task["init_sha256"] == spec["environment_provenance"]["init_sha256"]
-    assert task["render_gpu"] == 0 and task["physics"] == "native" and task["fsdp_devices"] == 4
+    assert task["render_gpu"] == 0 and task["physics"] == "native" and task["fsdp_devices"] == 5
     norm = tmp_path / "official/assets/physical-intelligence/libero/norm_stats.json"
     assert manifest["norm_sha256"] == run.sha256(norm)
     proof = json.loads((output / "sft.complete.json").read_text())
     assert manifest["sft_final_params"] == proof["artifact"]
     assert manifest["sft_identity"] == proof["sft_identity"]
     assert manifest["sft_params_sha256"] == proof["params_sha256"]
+    gate = json.loads((output / "sft-eval.complete.json").read_text())
+    assert gate["sft_params_sha256"] == proof["params_sha256"]
+    assert (gate["passed"], gate["successes"], gate["episodes"]) == (True, 4, 10)
+
+
+def test_failed_sft_gate_blocks_online_stages_including_resume(launch, tmp_path, monkeypatch):
+    name = "libero90_task28"
+    task = run.load_config(CONFIGS / f"{name}.json")["task"]
+    output = tmp_path / name
+    stages = []
+
+    def execute(command, **kwargs):
+        if "scripts.libero_v3.sft" in command:
+            stages.append("sft")
+            source = json.loads(Path(command[-1]).read_text())
+            params = Path(source["sft_final_params"])
+            params.mkdir(parents=True)
+            (params / "shard").write_text("SFT parameters")
+        else:
+            assert "--run_name=sft-eval" in command
+            stages.append("sft-eval")
+            write_evaluation(output, task, "sft-eval", 3)
+
+    monkeypatch.setattr(run.subprocess, "run", execute)
+    with pytest.raises(SystemExit, match="3/10"):
+        launch(name, "all", output)
+    launch(name, "sft-eval", output)
+    for stage in ("baseline", "both"):
+        with pytest.raises(SystemExit, match="3/10"):
+            launch(name, stage, output, "--resume")
+    assert stages == ["sft", "sft-eval"]
+    gate = json.loads((output / "sft-eval.complete.json").read_text())
+    assert (gate["passed"], gate["successes"], gate["episodes"]) == (False, 3, 10)
+    assert not (output / "baseline.complete.json").exists()
+    assert not (output / "both.complete.json").exists()
+
+    # Even a matching result-file digest cannot move a completion to different SFT weights.
+    gate["sft_params_sha256"] = "a" * 64
+    (output / "sft-eval.complete.json").write_text(json.dumps(gate))
+    with pytest.raises(ValueError, match="回执"):
+        launch(name, "baseline", output)
 
 
 def test_legacy_book_sft_reuse_only_for_book_task_including_resume(launch, tmp_path, monkeypatch):
@@ -216,8 +282,12 @@ def test_legacy_book_sft_reuse_only_for_book_task_including_resume(launch, tmp_p
     launch("pro_swap_task5", "prepare", book, *options)
     manifest = json.loads((book / "run-manifest.json").read_text())
     assert manifest["sft_final_params"] == str(moved)
+    assert manifest["experiment"]["fsdp_devices"] == 5
+    assert manifest["sft_identity"]["fsdp_devices"] == 4
+    assert manifest["sft_identity"]["sft"]["batch_size"] == 64
     assert not (book / "runs").exists()
     normalized = book / "sft.complete.json"
+    launch("pro_swap_task5", "prepare", book)
     drawer_spec = run.load_config(CONFIGS / "libero90_task28.json")
     norm = tmp_path / "official/assets/physical-intelligence/libero/norm_stats.json"
     assets_lock = run.ROOT / "configs/experiments/libero_v3/pi05-libero-assets.json"

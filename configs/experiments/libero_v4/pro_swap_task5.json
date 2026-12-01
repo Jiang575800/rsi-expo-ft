@@ -20,12 +20,12 @@
     "eval_max_episode_steps": 520
   },
   "seed": 42,
-  "fsdp_devices": 4,
+  "fsdp_devices": 5,
   "sft": {
     "official_checkpoint": "gs://openpi-assets/checkpoints/pi05_libero",
     "base_config": "pi05_libero",
     "asset_id": "physical-intelligence/libero",
-    "batch_size": 64,
+    "batch_size": 65,
     "steps": 1000,
     "warmup_steps": 100,
     "peak_lr": 5e-05,
@@ -39,12 +39,16 @@
       "params_sha256": "acb885508bb7ece546ea790691e1ba2cc75e158c3c2d2b834fc8fac0936a9e40"
     }
   },
+  "sft_gate": {
+    "episodes": 10,
+    "min_successes": 4
+  },
   "online": {
     "max_steps": 10000,
     "update_type": "episode",
-    "batch_size": 64,
+    "batch_size": 65,
     "utd_ratio": 20,
-    "sub_batch_size": 16,
+    "sub_batch_size": 15,
     "lambda_sub": 1.0,
     "replan_steps": 5,
     "actor_warmup_steps": 0,
@@ -65,7 +69,7 @@
   },
   "gpu": {
     "render_backend": "egl",
-    "render_gpu": 1,
+    "render_gpu": 4,
     "infer_gpu": 0,
     "physics": "native"
   },

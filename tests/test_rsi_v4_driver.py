@@ -62,6 +62,28 @@ def test_settlement_survives_resume_and_does_not_charge_warmup_or_partial():
                          eligible_steps=423, update_remainder=23, budget_cut_steps=38)
 
 
+def test_sft_only_driver_uses_train_split_only_for_v4(monkeypatch, tmp_path):
+    import sys
+    from expo_ft import libero_driver as driver
+
+    monkeypatch.setitem(sys.modules, "jax", SimpleNamespace())
+    observed = []
+
+    def evaluate(agent, tasks, episodes, seed, replan, split, *, sft_only):
+        assert sft_only is True
+        observed.append((episodes, split))
+        return {}
+
+    monkeypatch.setattr(driver, "evaluate", evaluate)
+    agent = SimpleNamespace(_infer_cache={})
+    for version, episodes in ((3, 30), (4, 10)):
+        flags = SimpleNamespace(libero_experiment_v4=version == 4, libero_sft_only=True,
+                                checkpoint_buffer=False, config=SimpleNamespace(td_candidate_mode="filtered_seed"),
+                                libero_eval_episodes=episodes, seed=42, replan_steps=5)
+        driver.run_training(flags, [], agent, None, None, None, tmp_path, 0)
+    assert observed == [(30, "test"), (10, "train")]
+
+
 @pytest.mark.parametrize("tail_steps", [0, 14], ids=["evaluate-next", "rollout-next"])
 def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, monkeypatch, tail_steps):
     """运行宿主入口，以确定性控制器和模型替身检查实际结算与检查点。"""
@@ -79,8 +101,8 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
         config=SimpleNamespace(td_candidate_mode="filtered_seed", pi05_lora=True,
                                pi05_weight_loader_path="lora", pi05_config_name="test"),
         warmup_complete_episodes=10, timeout_target="terminal_zero", replan_steps=5,
-        decision_enabled=False, hindsight_enabled=False, lambda_sub=1.0, batch_size=64,
-        utd_ratio=20, sub_batch_size=16, num_batch=1, update_type="episode", num_updates=0,
+        decision_enabled=False, hindsight_enabled=False, lambda_sub=1.0, batch_size=65,
+        utd_ratio=20, sub_batch_size=15, num_batch=1, update_type="episode", num_updates=0,
         step_interval=40, libero_eval_only=False, libero_eval_episodes=30, max_steps=213 + tail_steps,
         checkpoint_buffer=False, checkpoint_model=True, checkpoint_interval=5200,
     )
@@ -132,13 +154,13 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
 
         def update(self, agent, batch, utd, main, *, refresh_infer_cache):
             assert self._infer_cache is None and not refresh_infer_cache
-            assert len(main['actions']) == 64
+            assert len(main['actions']) == 65
             self.critic.step += utd
             self.filter_critic.step += utd - 1
             self.actor_train_state.step += 1
             self.temp.step += 1
             self.edit_actor.step += 1
-            return self, dict(td_denoised_trajectories=1280, filter_skipped_updates=1, filter_valid_rows=1120,
+            return self, dict(td_denoised_trajectories=1300, filter_skipped_updates=1, filter_valid_rows=1120,
                               filter_critic_loss=0.1, filter_critic_grad_norm=0.2)
 
     def evaluate(agent, *args, **kwargs):
@@ -147,7 +169,7 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
 
     processor = SimpleNamespace(on_episode_start=lambda: None, on_episode_done=lambda _: None,
         insert_transition=lambda _: None, next_batch=lambda rng: (
-            {"actions": np.zeros((1280, 7))}, {"actions": np.ones((64, 10, 7))}, rng))
+            {"actions": np.zeros((1300, 7))}, {"actions": np.ones((65, 10, 7))}, rng))
     processor.replay_buffer = SimpleNamespace(
         v4_draw_counts=dict(online_positive_q_draws=21),
         v4_pool_counts=lambda: dict(demo_bc_eligible_starts=1000, online_bc_eligible_starts=5))
@@ -167,7 +189,7 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
     assert [r["end_reason"] for r in rows] == ["success"] + ["task_timeout"] * 10 + (["budget_cut"] if tail_steps else [])
     assert (summary["update_remainder"], summary["warmup_steps"], summary["budget_cut_steps"]) == (3, 50, tail_steps)
     assert summary["optimizer_updates"] == dict(critic=80, actor=4, editor=4, temperature=4, filter=76)
-    assert summary["filter_skipped_updates"] == 4 and summary["td_denoised_trajectories"] == 5120
+    assert summary["filter_skipped_updates"] == 4 and summary["td_denoised_trajectories"] == 5200
     assert [r["performance"]["infer_cache_refreshes"] for r in rows] == [1] + [0] * 10 + ([1] if tail_steps else [])
     assert json.loads((tmp_path / "evaluation.json").read_text()) == {"refreshes": 2, "final_q_steps": 80}
 

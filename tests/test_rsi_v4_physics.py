@@ -112,21 +112,21 @@ def test_native_only_uses_selected_egl_device_without_mjx(tmp_path, monkeypatch)
     monkeypatch.setitem(sys.modules, "mujoco.mjx", None)
     monkeypatch.setitem(sys.modules, "configs.task.libero_pro", SimpleNamespace(get_config=lambda: {}))
     monkeypatch.setattr(script, "load_config", lambda _: {
-        "task": {"id": "task"}, "gpu": {"render_gpu": 1}, "fsdp_devices": 4, "seed": 42,
+        "task": {"id": "task"}, "gpu": {"render_gpu": 4}, "fsdp_devices": 5, "seed": 42,
         "environment_provenance": {"bddl_sha256": "a", "init_sha256": "b"}})
     choices = []
     monkeypatch.setattr(script, "configure_egl", lambda env, gpu: choices.append(gpu["render_gpu"]))
     def rollout(task, split, init_id, actions, seed):
-        assert (task.render_gpu, split, init_id, seed) == (2, "train", 0, 42)
+        assert (task.render_gpu, split, init_id, seed) == (4, "train", 0, 42)
         frame = {"image": np.zeros((1, 1, 3), np.uint8), "wrist_image": np.ones((1, 1, 3), np.uint8),
                  "qpos": np.zeros(2), "qvel": np.zeros(2)}
         return [frame, frame], 1, {"control_s": .1}
     monkeypatch.setattr(script, "rollout", rollout)
     actions, out = tmp_path / "controls.npy", tmp_path / "report.json"
     np.save(actions, np.zeros((1, 7), np.float32))
-    script.main(["config.json", "--native-only", "--render-gpu", "2", "--init-id", "0",
+    script.main(["config.json", "--native-only", "--render-gpu", "4", "--init-id", "0",
                  "--actions", str(actions), "--output", str(out)])
     report = json.loads(out.read_text())
-    assert choices == [2] and report["mode"] == "native_only"
+    assert choices == [4] and report["mode"] == "native_only"
     assert report["status"] == "measured" and report["native_success_step"] == 1
     assert len(report["frames"]) == 2 and "mjx" not in report

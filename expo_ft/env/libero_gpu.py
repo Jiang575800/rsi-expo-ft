@@ -1,9 +1,18 @@
-"""为双相机 EGL 渲染配置设备；将实际上下文与四卡映射写入运行目录。"""
+"""为双相机 EGL 渲染配置设备，并在运行目录记录实际上下文与 GPU 映射。"""
 from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import subprocess
+
+
+def require_gpus(count):
+    import jax
+
+    devices = jax.local_devices()
+    if len(devices) != count or any(device.platform != "gpu" for device in devices):
+        raise RuntimeError(f"需要 {count} 张可见 GPU，实际设备：{devices}")
+    return devices
 
 
 def configure_egl(env, gpu):
@@ -40,7 +49,6 @@ def _gpu_inventory():
 def record_renderer(task, wrapper):
     if getattr(task, "render_backend", None) != "egl":
         return
-    import jax
     from OpenGL import GL
 
     wrapper.sim._render_context_offscreen.gl_ctx.make_current()
@@ -48,9 +56,7 @@ def record_renderer(task, wrapper):
     renderer = (GL.glGetString(GL.GL_RENDERER) or b"").decode()
     if "nvidia" not in vendor.lower() or not renderer:
         raise RuntimeError(f"未检测到计划中的 NVIDIA EGL 渲染器：{vendor} / {renderer}")
-    devices = jax.local_devices()
-    if len(devices) != task.fsdp_devices or any(d.platform != "gpu" for d in devices):
-        raise RuntimeError(f"训练所需的 {task.fsdp_devices} 个 GPU 与实际设备不符：{devices}")
+    devices = require_gpus(task.fsdp_devices)
     report = Path(os.environ["RSI_RENDER_REPORT"])
     details = dict(backend="egl", physics="native", vendor=vendor, renderer=renderer,
                    egl_device_id=int(os.environ["MUJOCO_EGL_DEVICE_ID"]), render_logical_gpu=task.render_gpu,

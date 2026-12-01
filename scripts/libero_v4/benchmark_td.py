@@ -134,6 +134,7 @@ def benchmark_manifest(path, stage, demo_ids, pairs, seed, scopes):
     import numpy as np
     import orbax.checkpoint as ocp
     from openpi.training import sharding
+    from expo_ft.env.libero_gpu import require_gpus
     from configs.model.expo_ft_libero_v4_config import get_config
     from configs.task.libero_pro import get_config as get_task_config
     from expo_ft.agents.alg.expo_ft import load_agent, restore_checkpoint
@@ -144,6 +145,9 @@ def benchmark_manifest(path, stage, demo_ids, pairs, seed, scopes):
     from scripts.libero_v3.run import checkpoint_sha256, sha256
 
     spec = manifest['experiment']
+    if spec['fsdp_devices'] != 5:
+        raise ValueError("第四版 TD 诊断使用五卡运行清单")
+    require_gpus(spec['fsdp_devices'])
     online = spec['online']
     cfg = get_config()
     cfg.update(spec['td'])

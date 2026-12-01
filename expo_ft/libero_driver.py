@@ -194,14 +194,17 @@ def load_joint_demos(tasks, episodes_per_task):
     return rows
 
 
-def _validate_single_task(flags, tasks):
+def _validate_single_task(flags, tasks, *, batch_size=64, sub_batch_size=16, sft_eval_episodes=30):
     if len(tasks) != 1:
         raise ValueError("单任务协议每个进程只训练或评估一个 LIBERO 任务")
     task = tasks[0].config
     test_ids = task.test_init_ids
     train_ids = task.train_init_ids
-    if flags.libero_eval_episodes != 30 or len(test_ids) != 30 or len(set(test_ids)) != 30:
+    if len(test_ids) != 30 or len(set(test_ids)) != 30:
         raise ValueError("单任务协议须声明并评估 30 个不同的留出初态")
+    eval_episodes = sft_eval_episodes if flags.libero_sft_only else 30
+    if flags.libero_eval_episodes != eval_episodes:
+        raise ValueError(f"单任务协议的本阶段须评估 {eval_episodes} 局")
     if not train_ids or (task.train_suite == task.test_suite and set(train_ids) & set(test_ids)):
         raise ValueError("单任务协议须指定训练初态，同一套件的训练与留出初态不能重叠")
     demo_ids = getattr(task, "demo_ids", None)
@@ -213,10 +216,10 @@ def _validate_single_task(flags, tasks):
         return
     if flags.num_data != 30:
         raise ValueError("单任务协议在线回放须用所列 30 条示范初始化")
-    if (flags.batch_size, flags.utd_ratio) != (64, 20):
-        raise ValueError("单任务协议每次外层更新使用 20 个 64 样本的价值小批次，以及 64 个主任务行为克隆窗口")
-    if flags.sub_batch_size != 16:
-        raise ValueError("单任务协议附加批量须设为 16")
+    if (flags.batch_size, flags.utd_ratio) != (batch_size, 20):
+        raise ValueError(f"单任务协议每次外层更新使用 20 个 {batch_size} 样本的价值小批次，以及 {batch_size} 个主任务行为克隆窗口")
+    if flags.sub_batch_size != sub_batch_size:
+        raise ValueError(f"单任务协议附加批量须设为 {sub_batch_size}")
     if flags.hindsight_enabled and (not np.isfinite(flags.lambda_sub) or flags.lambda_sub <= 0):
         raise ValueError("启用轮末重标注时，单任务协议辅助损失权重须为有限正数")
     if flags.max_steps < 1 or getattr(flags.config, "pi05_actor_warmup_steps", -1) != 0:
@@ -237,7 +240,11 @@ def validate_v3_run(flags, tasks):
 def validate_v4_run(flags, tasks):
     from expo_ft.env.libero_pro_adapter import episode_step_limit
 
-    _validate_single_task(flags, tasks)
+    _validate_single_task(flags, tasks, batch_size=65, sub_batch_size=15, sft_eval_episodes=10)
+    if flags.fsdp_devices != 5:
+        raise ValueError("第四版正式运行使用五卡分片")
+    if len(set(tasks[0].config.train_init_ids)) < 10:
+        raise ValueError("第四版 SFT 门槛需要 10 个不同的训练初态")
     for split in ("train", "test"):
         episode_step_limit(tasks[0].config, split)
     if flags.libero_sft_only or flags.libero_eval_only:
@@ -270,7 +277,7 @@ def settle_v4_episode(state, info, warmup, interval):
 
 
 def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=False, env_factory=None):
-    """Use one shared learner, no teacher, and the task's declared held-out initial states."""
+    """Use one shared learner with the requested split's initial states and no teacher."""
     import jax
     from expo_ft.env.libero_pro_adapter import ORIGINAL_LIBERO_SUITES, episode_step_limit
 
@@ -404,7 +411,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     out = Path(log_dir)
     if getattr(flags, "libero_sft_only", False):
         result = evaluate(rollout_agent(agent), tasks, flags.libero_eval_episodes,
-                          flags.seed, flags.replan_steps, "test", sft_only=True)
+                          flags.seed, flags.replan_steps, "train" if experiment_v4 else "test", sft_only=True)
         if experiment_v4:
             result["performance"] = performance
         write_json(out / "sft-evaluation.json", result)

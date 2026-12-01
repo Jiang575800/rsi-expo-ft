@@ -35,6 +35,13 @@ def main():
     parser.add_argument("run_manifest", type=Path)
     args = parser.parse_args()
     manifest = json.loads(args.run_manifest.read_text(encoding="utf-8"))
+    experiment = manifest["experiment"]
+    if experiment.get("schema_version") == 4:
+        from expo_ft.env.libero_gpu import require_gpus
+
+        if experiment["fsdp_devices"] != 5:
+            raise ValueError("第四版 SFT 使用五卡运行清单")
+        require_gpus(experiment["fsdp_devices"])
     trainer_path = Path(manifest["openpi_root"]) / "scripts/train.py"
     trainer_spec = importlib.util.spec_from_file_location("rsi_openpi_train", trainer_path)
     trainer = importlib.util.module_from_spec(trainer_spec)

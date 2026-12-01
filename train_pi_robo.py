@@ -49,8 +49,8 @@ flags.DEFINE_bool("hindsight_enabled", False, "Relabel sealed LIBERO episodes an
 flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update count for matched runs (0 = unlimited).")
 flags.DEFINE_float("lambda_sub", 1.0, "Weight of the mean subtask BC loss.")
 flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary actor examples per update.")
-flags.DEFINE_integer("libero_eval_episodes", 10, "Distinct held-out initial states per task at final evaluation.")
-flags.DEFINE_bool("libero_sft_only", False, "Evaluate the input pure-main-command SFT on held-out LIBERO states.")
+flags.DEFINE_integer("libero_eval_episodes", 10, "Number of distinct initial states in the selected evaluation split.")
+flags.DEFINE_bool("libero_sft_only", False, "Evaluate only the input pure-main-command LIBERO SFT.")
 flags.DEFINE_bool("libero_eval_only", False, "Evaluate the latest joint LIBERO checkpoint without training.")
 
 flags.DEFINE_string("project_name", "expo-ft", "wandb project name.")
@@ -145,6 +145,9 @@ def main(_):
             raise ValueError("Select one LIBERO protocol version")
         if FLAGS.libero_experiment_v4:
             validate_v4_run(FLAGS, tasks)
+            from expo_ft.env.libero_gpu import require_gpus
+
+            require_gpus(FLAGS.fsdp_devices)
         elif FLAGS.libero_experiment_v3:
             validate_v3_run(FLAGS, tasks)
     set_compilation_cache_dir(f"sync-{FLAGS.config.model_cls}")
@@ -164,15 +167,17 @@ def main(_):
     checkpoint_dir = os.path.join(log_dir, "checkpoints")
 
     checkpoint_dir_path = epath.Path(checkpoint_dir)
-    checkpoint_manager, resuming = initialize_checkpoint_dir(
-        checkpoint_dir_path,
-        keep_period=FLAGS.keep_period,
-        overwrite=FLAGS.overwrite,
-        resume=FLAGS.resume,
-    )
-
-    init_wandb(checkpoint_dir_path, resuming, FLAGS.project_name, FLAGS.run_name)
-    wandb.config.update(FLAGS.flag_values_dict(), allow_val_change=resuming)
+    if FLAGS.libero_experiment_v4 and FLAGS.libero_sft_only:
+        checkpoint_manager, resuming = None, False
+    else:
+        checkpoint_manager, resuming = initialize_checkpoint_dir(
+            checkpoint_dir_path,
+            keep_period=FLAGS.keep_period,
+            overwrite=FLAGS.overwrite,
+            resume=FLAGS.resume,
+        )
+        init_wandb(checkpoint_dir_path, resuming, FLAGS.project_name, FLAGS.run_name)
+        wandb.config.update(FLAGS.flag_values_dict(), allow_val_change=resuming)
 
     eval_only = libero and (FLAGS.libero_eval_only or FLAGS.libero_sft_only)
     if eval_only:

@@ -39,17 +39,19 @@ def load_config(path):
     sft = spec["sft"]
     if (not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", spec["experiment_id"]) or
             (sft["base_config"], sft["asset_id"]) != ("pi05_libero", "physical-intelligence/libero") or
-            sft["num_demos"] != len(task["demo_ids"]) or sft["batch_size"] != 64 or
+            sft["num_demos"] != len(task["demo_ids"]) or sft["batch_size"] != 65 or
             not 0 <= sft["warmup_steps"] < sft["steps"] or sft["save_interval"] < 1 or
             not math.isfinite(sft["peak_lr"]) or not 0 < sft["decay_lr"] <= sft["peak_lr"]):
         raise ValueError("任务 LoRA 训练配置无效")
+    if spec.get("sft_gate") != {"episodes": 10, "min_successes": 4} or len(task["train_init_ids"]) < 10:
+        raise ValueError("SFT 须在 10 个训练初态上评估，至少成功 4 局方可开始在线训练")
     if (online["update_type"], online["step_interval"], online["warmup_complete_episodes"], online["timeout_target"],
             online["batch_size"], online["sub_batch_size"], online["utd_ratio"], online["eval_episodes"],
-            online["replan_steps"], online["publish_episodes"]) != ("episode", 40, 10, "terminal_zero", 64, 16, 20, 30, 5, 1):
+            online["replan_steps"], online["publish_episodes"]) != ("episode", 40, 10, "terminal_zero", 65, 15, 20, 30, 5, 1):
         raise ValueError("在线配置与第四版正式协议不一致")
-    if (spec["fsdp_devices"] != 4 or gpu["physics"] != "native" or gpu["render_backend"] != "egl" or
+    if (spec["fsdp_devices"] != 5 or gpu["physics"] != "native" or gpu["render_backend"] != "egl" or
             gpu["infer_gpu"] != 0 or not 0 <= gpu["render_gpu"] < spec["fsdp_devices"]):
-        raise ValueError("正式组需要四卡、原生动力学与独立可配置的 EGL 渲染设备")
+        raise ValueError("正式组需要五卡、原生动力学与独立可配置的 EGL 渲染设备")
     if spec["teacher"]["transport"] != "platform_proxy":
         raise ValueError("双开教师使用平台代理")
     return spec
@@ -59,7 +61,7 @@ def build_commands(spec, output, params, official):
     online = spec["online"]
     flags = dict(seed=spec["seed"], fsdp_devices=spec["fsdp_devices"], num_data=len(spec["task"]["demo_ids"]),
                  libero_manifest=output / "task.json", output_dir=output / "runs", num_updates=0, libero_update_budget=0,
-                 libero_eval_episodes=online["eval_episodes"], num_batch=online["publish_episodes"])
+                 num_batch=online["publish_episodes"])
     for key in ("replan_steps", "max_steps", "update_type", "step_interval", "warmup_complete_episodes",
                 "timeout_target", "batch_size", "utd_ratio", "sub_batch_size", "lambda_sub", "checkpoint_interval"):
         flags[key] = online[key]
@@ -68,11 +70,14 @@ def build_commands(spec, output, params, official):
     flags.update({f"config.{key}": value for key, value in model.items()})
     common = [sys.executable, "-u", "train_pi_robo.py", "--config_task=configs/task/libero_pro.py",
               "--config=configs/model/expo_ft_libero_v4_config.py", "--libero_experiment_v4",
-              "--checkpoint_buffer", "--checkpoint_model", *(f"--{k}={v}" for k, v in flags.items())]
+              *(f"--{k}={v}" for k, v in flags.items())]
     commands = {"sft": [sys.executable, "-m", "scripts.libero_v3.sft", str(output / "sft-manifest.json")],
-                "sft-eval": [*common, "--run_name=sft-eval", "--libero_sft_only"]}
+                "sft-eval": [*common, "--run_name=sft-eval", "--libero_sft_only",
+                             f"--libero_eval_episodes={spec['sft_gate']['episodes']}"]}
     for arm, switches in spec["arms"].items():
-        commands[arm] = [*common, f"--run_name={arm}", *(f"--{k}_enabled" for k, on in switches.items() if on)]
+        commands[arm] = [*common, "--checkpoint_buffer", "--checkpoint_model",
+                         f"--libero_eval_episodes={online['eval_episodes']}", f"--run_name={arm}",
+                         *(f"--{k}_enabled" for k, on in switches.items() if on)]
     return commands
 
 
@@ -134,37 +139,39 @@ def record_sft_plan(config, spec, output, demo_root, official, openpi):
     return manifest
 
 
-def receipt_digest(receipt, plan):
+def read_sft_receipt(receipt, plan):
     proof = json.loads(receipt.read_text())
-    if proof.get("stage") != "sft" or not re.fullmatch("[0-9a-f]{64}", str(proof.get("params_sha256"))):
+    digest = proof.get("params_sha256")
+    if proof.get("stage") != "sft" or not re.fullmatch("[0-9a-f]{64}", str(digest)):
         raise ValueError("SFT 回执缺少有效的阶段或参数摘要")
-    if "sft_identity" in proof:
-        if proof["sft_identity"] != plan["sft_identity"]:
-            raise ValueError("SFT 回执与本任务的指令、示范或训练配置不一致")
-    else:
-        legacy = plan["experiment"]["sft"].get("legacy_v3")
-        if not legacy or proof["params_sha256"] != legacy["params_sha256"]:
-            raise ValueError("旧版 SFT 回执与本任务核准的参数摘要不一致")
-        config = ROOT / legacy["config_path"]
-        if sha256(config) != legacy["config_sha256"]:
-            raise ValueError("旧版 SFT 来源配置摘要不一致")
-        source = json.loads(config.read_text())
-        identity = sft_identity(source, plan["norm_sha256"], plan["official_assets_lock_sha256"])
-        if identity != plan["sft_identity"]:
-            raise ValueError("旧版 SFT 来源与当前任务或示范不一致")
-    return proof["params_sha256"]
+    identity = proof.get("sft_identity")
+    if identity == plan["sft_identity"]:
+        return digest, identity
+    legacy = plan["experiment"]["sft"].get("legacy_v3")
+    if not legacy or digest != legacy["params_sha256"]:
+        raise ValueError("SFT 回执与本任务的指令、示范或训练配置不一致")
+    config = ROOT / legacy["config_path"]
+    if sha256(config) != legacy["config_sha256"]:
+        raise ValueError("旧版 SFT 来源配置摘要不一致")
+    source = json.loads(config.read_text())
+    legacy_identity = sft_identity(source, plan["norm_sha256"], plan["official_assets_lock_sha256"])
+    expected = dict(plan["sft_identity"], fsdp_devices=legacy_identity["fsdp_devices"],
+                    sft=dict(plan["sft_identity"]["sft"], batch_size=legacy_identity["sft"]["batch_size"]))
+    if legacy_identity != expected or (identity is not None and identity != legacy_identity):
+        raise ValueError("旧版 SFT 来源与当前任务、示范或回执不一致")
+    return digest, legacy_identity
 
 
 def ensure_sft(output, plan, source, params_override, *, train, lock_fd):
     local = output / "sft.complete.json"
     if source is not None or local.exists():
         receipt = source or local
-        digest = receipt_digest(receipt, plan)
+        digest, identity = read_sft_receipt(receipt, plan)
         params = resolve_sft(receipt, params_override, digest)
         if local.exists():
-            if receipt_digest(local, plan) != digest or Path(json.loads(local.read_text())["artifact"]) != params:
+            if read_sft_receipt(local, plan) != (digest, identity) or Path(json.loads(local.read_text())["artifact"]) != params:
                 raise ValueError("已记录的本次 SFT 起点与所选权重不一致")
-            return params, digest
+            return params, digest, identity
         origin = dict(receipt_sha256=sha256(receipt))
     else:
         if not train:
@@ -179,10 +186,11 @@ def ensure_sft(output, plan, source, params_override, *, train, lock_fd):
         # An orphaned trainer still owns the run lock until its checkpoint writes finish.
         subprocess.run(cmd, env=env, cwd=ROOT, check=True, pass_fds=(lock_fd,))
         digest = checkpoint_sha256(params)
+        identity = plan["sft_identity"]
         origin = dict(sft_manifest_sha256=sha256(output / "sft-manifest.json"))
     json_once(local, dict(stage="sft", artifact=str(params), params_sha256=digest,
-                          sft_identity=plan["sft_identity"], origin=origin))
-    return params, digest
+                          sft_identity=identity, origin=origin))
+    return params, digest, identity
 
 
 def openpi_environment(manifest):
@@ -193,30 +201,60 @@ def openpi_environment(manifest):
     return env
 
 
-def run_stage(stage, output, manifest, resume):
+def sft_gate_result(result, manifest):
+    spec = manifest["experiment"]
+    task, gate = spec["task"], spec["sft_gate"]
+    episodes, minimum = gate["episodes"], gate["min_successes"]
+    data = json.loads(result.read_text())
+    if data["split"] != "train" or data["sft_only"] is not True or data["teacher_calls"] != 0:
+        raise ValueError("SFT 门槛须使用训练初态、主命令和零教师调用")
+    report = data["tasks"][task["id"]]
+    trials = report["trials"]
+    if ([trial["init_id"] for trial in trials] != task["train_init_ids"][:episodes] or
+            any(type(trial["success"]) is not bool or trial["command"] != task["main_command"]
+                or not 1 <= trial["steps"] <= task["train_max_episode_steps"] for trial in trials)):
+        raise ValueError("SFT 逐局结果与锁定的初态、主命令或时限不符")
+    successes = sum(trial["success"] for trial in trials)
+    if report["successes"] != successes or report["episodes"] != episodes:
+        raise ValueError("SFT 逐局结果与汇总不符")
+    return dict(sft_params_sha256=manifest["sft_params_sha256"], episodes=episodes,
+                successes=successes, min_successes=minimum, passed=successes >= minimum)
+
+
+def run_stage(stage, output, manifest, resume, *, lock_fd=None):
     spec = manifest["experiment"]
     stage_dir = output / "runs" / stage
     result = stage_dir / ("sft-evaluation.json" if stage == "sft-eval" else "evaluation.json")
     receipt = output / f"{stage}.complete.json"
+    previous = None
     if receipt.exists():
-        if json.loads(receipt.read_text()).get("evaluation_sha256") != sha256(result):
+        previous = json.loads(receipt.read_text())
+        if not result.is_file() or previous.get("evaluation_sha256") != sha256(result):
             raise ValueError(f"阶段回执与逐局评估不符：{result}")
-        return
-    stage_dir.mkdir(parents=True, exist_ok=True)
-    env = openpi_environment(manifest)
-    env.update(WANDB_MODE="disabled", RSI_RENDER_REPORT=str(stage_dir / "renderer.json"))
-    configure_egl(env, spec["gpu"])
-    if stage == "both":
-        env.pop("RSI_TEACHER_QUEUE", None)
-        env.update(RSI_TEACHER_TRANSPORT=spec["teacher"]["transport"], RSI_TEACHER_MODEL=spec["teacher"]["responses_model"],
-                   RSI_TEACHER_MENU_DIR=str(stage_dir / "menus"))
-        if not env.get("RSI_TEACHER_PROXY") or not env.get("RSI_TEACHER_BUDGET"):
-            raise ValueError("双开需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
-    cmd = list(manifest["commands"][stage])
-    if resume:
-        cmd.append("--resume")
-    subprocess.run(cmd, env=env, cwd=ROOT, check=True)
-    json_once(receipt, dict(stage=stage, artifact=str(result), evaluation_sha256=sha256(result)))
+        if stage != "sft-eval":
+            return previous
+    else:
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        env = openpi_environment(manifest)
+        env.update(WANDB_MODE="disabled", RSI_RENDER_REPORT=str(stage_dir / "renderer.json"))
+        configure_egl(env, spec["gpu"])
+        if stage == "both":
+            env.pop("RSI_TEACHER_QUEUE", None)
+            env.update(RSI_TEACHER_TRANSPORT=spec["teacher"]["transport"], RSI_TEACHER_MODEL=spec["teacher"]["responses_model"],
+                       RSI_TEACHER_MENU_DIR=str(stage_dir / "menus"))
+            if not env.get("RSI_TEACHER_PROXY") or not env.get("RSI_TEACHER_BUDGET"):
+                raise ValueError("双开需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
+        cmd = list(manifest["commands"][stage])
+        if resume:
+            cmd.append("--resume")
+        subprocess.run(cmd, env=env, cwd=ROOT, check=True, pass_fds=() if lock_fd is None else (lock_fd,))
+    proof = dict(stage=stage, artifact=str(result), evaluation_sha256=sha256(result))
+    if stage == "sft-eval":
+        proof.update(sft_gate_result(result, manifest))
+        if previous is not None and previous != proof:
+            raise ValueError("SFT 门槛回执与当前权重、逐局结果或通过条件不符")
+    json_once(receipt, proof)
+    return proof
 
 
 def main():
@@ -229,7 +267,7 @@ def main():
     parser.add_argument("--sft-receipt", type=Path, help="可选，复用本任务已完成的 SFT")
     parser.add_argument("--sft-params", type=Path, help="迁移后的参数目录，须与回执文件树摘要一致")
     parser.add_argument("--openpi-root", type=Path, default=ROOT / "expo_ft/agents/vla/openpi")
-    parser.add_argument("--render-gpu", type=int, choices=range(4), help="EGL 渲染卡的可见序号，写入本次不可变清单")
+    parser.add_argument("--render-gpu", type=int, choices=range(5), help="EGL 渲染卡的可见序号，写入本次不可变清单")
     parser.add_argument("--resume", action="store_true", help="从所选在线组自己的断点与回放恢复")
     args = parser.parse_args()
     config, output = args.config.resolve(), args.output.resolve()
@@ -252,18 +290,26 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         official = args.official_checkpoint.resolve()
         plan = record_sft_plan(config, spec, output, args.demo_root.resolve(), official, args.openpi_root.resolve())
-        params, digest = ensure_sft(output, plan, args.sft_receipt, args.sft_params,
-                                    train=args.stage in ("sft", "all"), lock_fd=lock.fileno())
-        manifest = dict(plan, sft_final_params=str(params), sft_params_sha256=digest,
+        params, digest, identity = ensure_sft(output, plan, args.sft_receipt, args.sft_params,
+                                             train=args.stage in ("sft", "all"), lock_fd=lock.fileno())
+        manifest = dict(plan, sft_final_params=str(params), sft_params_sha256=digest, sft_identity=identity,
                         sft_receipt_sha256=sha256(output / "sft.complete.json"),
                         commands=build_commands(spec, output, params, official))
         json_once(output / "run-manifest.json", manifest)
         if args.stage in ("sft", "prepare"):
             return
+        gate = run_stage("sft-eval", output, manifest, False, lock_fd=lock.fileno())
+        outcome = "通过" if gate["passed"] else "未通过"
+        score = f"SFT 评估成功 {gate['successes']}/{gate['episodes']} 局，{outcome}继续训练门槛（至少成功 {gate['min_successes']} 局）"
+        if args.stage == "sft-eval":
+            print(score, flush=True)
+            return
+        if not gate["passed"]:
+            raise SystemExit(score)
+        print(score, flush=True)
         for stage in ARMS if args.stage == "all" else (args.stage,):
-            run_stage(stage, output, manifest, args.resume)
-        if args.stage != "sft-eval":
-            record_paired_result(output, spec["task"])
+            run_stage(stage, output, manifest, args.resume, lock_fd=lock.fileno())
+        record_paired_result(output, spec["task"])
 
 
 if __name__ == "__main__":
