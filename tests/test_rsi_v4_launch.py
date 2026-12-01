@@ -1,5 +1,6 @@
 """第四版平台预览、权重身份和渲染设备的回归。"""
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,10 +20,14 @@ def test_arms_differ_only_by_teachers(config, limits, tmp_path):
     assert (task["train_max_episode_steps"], task["eval_max_episode_steps"]) == limits
     commands = run.build_commands(spec, tmp_path, Path("/weights"), Path("/official"))
     assert list(spec["arms"]) == ["baseline", "both"]
+    assert "sft" in commands
+    assert spec["sft"]["num_demos"] == len(task["demo_ids"]) == 30
+    assert spec["gpu"]["physics"] == "native" and spec["gpu"]["render_backend"] == "egl"
     assert set(commands["both"]) - set(commands["baseline"]) == {"--run_name=both", "--decision_enabled", "--hindsight_enabled"}
     assert set(commands["baseline"]) - set(commands["both"]) == {"--run_name=baseline"}
     assert "--libero_sft_only" in commands["sft-eval"]
-    for cmd in commands.values():
+    for stage in ("sft-eval", "baseline", "both"):
+        cmd = commands[stage]
         assert "--libero_experiment_v4" in cmd and "--config.pi05_weight_loader_path=/weights" in cmd
         assert "--warmup_complete_episodes=10" in cmd and "--num_updates=0" in cmd and "--step_interval=40" in cmd
         assert "--config.td_candidate_mode=filtered_seed" in cmd and "--timeout_target=terminal_zero" in cmd
@@ -87,7 +92,6 @@ def test_paired_result_joins_test_states_and_checks_integrity(tmp_path):
 
 
 def test_egl_attestation_rejects_software_renderer(monkeypatch, tmp_path):
-    import sys
     from expo_ft.env import libero_gpu
     task = SimpleNamespace(render_backend="egl", fsdp_devices=4, render_gpu=1, infer_gpu=0)
     wrapper = SimpleNamespace(sim=SimpleNamespace(_render_context_offscreen=SimpleNamespace(
@@ -101,52 +105,132 @@ def test_egl_attestation_rejects_software_renderer(monkeypatch, tmp_path):
     assert not (tmp_path / "renderer.json").exists()
 
 
-def test_prepare_pins_effective_task_and_arm_inputs(tmp_path, monkeypatch):
-    import hashlib
-    import sys
-    import shutil
-    root, output = tmp_path / "source", tmp_path / "output"
-    config = root / "configs/experiments/libero_v4/short.json"
-    config.parent.mkdir(parents=True)
-    spec = run.load_config(CONFIGS / "libero90_task28.json")
+@pytest.fixture
+def launch(tmp_path, monkeypatch):
+    # Stub the large platform inputs. Keep actual configs, receipts and manifest hashing.
     demo_root = tmp_path / "demos"
-    demo_path = demo_root / spec["task"]["demo_path"]
-    demo_path.parent.mkdir(parents=True)
-    demo_path.write_bytes(b"demo")
-    spec["task"]["demo_sha256"] = run.sha256(demo_path)
-    params = tmp_path / "sft"
-    params.mkdir()
-    (params / "shard").write_bytes(b"weights")
-    expected = run.checkpoint_sha256(params)
-    spec["sft"]["params_sha256"] = expected
-    config.write_text(json.dumps(spec))
-    proof = tmp_path / "receipt.json"
-    proof.write_text(json.dumps(dict(stage="sft", artifact=str(params), params_sha256=expected)))
-    lock = "configs/experiments/libero_v3/pi05-libero-assets.json"
-    target_lock = root / lock
-    target_lock.parent.mkdir(parents=True)
-    shutil.copyfile(run.ROOT / lock, target_lock)
     official = tmp_path / "official"
-    norm = official / "assets" / spec["sft"]["asset_id"] / "norm_stats.json"
+    (official / "params").mkdir(parents=True)
+    norm = official / "assets/physical-intelligence/libero/norm_stats.json"
     norm.parent.mkdir(parents=True)
     norm.write_bytes(b"stats")
+    demo_hashes = {}
+    for name in ("libero90_task28", "pro_swap_task5"):
+        task = run.load_config(CONFIGS / f"{name}.json")["task"]
+        demo = demo_root / task["demo_path"]
+        demo.parent.mkdir(parents=True, exist_ok=True)
+        demo.write_bytes(task["main_command"].encode())
+        demo_hashes[demo] = task["demo_sha256"]
+    real_sha256 = run.sha256
+    monkeypatch.setattr(run, "sha256", lambda path: demo_hashes[path] if path in demo_hashes else real_sha256(path))
     monkeypatch.setattr(run, "verify_official", lambda directory, assets: None)
-    monkeypatch.setattr(run, "ROOT", root)
+    revision = run.load_config(CONFIGS / "pro_swap_task5.json")["openpi_revision"]
+
     def git(repo, cmd, *args):
         if cmd == "status":
             return ""
         if cmd == "show":
-            return config.read_text().strip()
-        return "revision" if repo == root else spec["openpi_revision"]
+            return (repo / args[0].split(":", 1)[1]).read_text().strip()
+        return "revision" if repo == run.ROOT else revision
+
     monkeypatch.setattr(run, "git", git)
-    monkeypatch.setattr(sys, "argv", ["run", str(config), "prepare", "--output", str(output), "--demo-root", str(demo_root),
-                                     "--sft-receipt", str(proof), "--official-checkpoint", str(official), "--render-gpu", "0"])
-    run.main()
+    monkeypatch.setenv("RSI_TEACHER_PROXY", "http://127.0.0.1:8080")
+    monkeypatch.setenv("RSI_TEACHER_BUDGET", str(tmp_path / "budget.json"))
+
+    def invoke(name, stage, output, *options):
+        monkeypatch.setattr(sys, "argv", ["run", str(CONFIGS / f"{name}.json"), stage, "--output", str(output),
+                                          "--demo-root", str(demo_root), "--official-checkpoint", str(official),
+                                          *map(str, options)])
+        run.main()
+
+    return invoke
+
+
+@pytest.mark.parametrize("name", ["libero90_task28", "pro_swap_task5"])
+def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(name, launch, tmp_path, monkeypatch):
+    spec = run.load_config(CONFIGS / f"{name}.json")
+    expected_task = spec["task"]
+    output = tmp_path / name
+    stages = []
+
+    def train(command, *, env, **kwargs):
+        if "scripts.libero_v3.sft" in command:
+            stages.append("sft")
+            source = json.loads(Path(command[-1]).read_text())
+            tasks = json.loads(Path(source["task_manifest"]).read_text())["tasks"]
+            assert len(tasks) == 1
+            assert tasks[0]["id"] == expected_task["id"]
+            assert tasks[0]["main_command"] == expected_task["main_command"]
+            assert tasks[0]["demo_ids"] == expected_task["demo_ids"] == list(range(30))
+            assert Path(tasks[0]["demo_path"]) == tmp_path / "demos" / expected_task["demo_path"]
+            assert Path(source["official_params"]) == tmp_path / "official/params"
+            params = Path(source["sft_final_params"])
+            params.mkdir(parents=True)
+            (params / "shard").write_text(expected_task["id"])
+            return
+        arm = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--run_name="))
+        stages.append(arm)
+        receipt = json.loads((output / "sft.complete.json").read_text())
+        params = Path(receipt["artifact"])
+        assert receipt["params_sha256"] == run.checkpoint_sha256(params)
+        assert (params / "shard").read_text() == expected_task["id"]
+        assert f"--config.pi05_weight_loader_path={params}" in command
+        assert env["MUJOCO_GL"] == "egl"
+        trials = [dict(init_id=i, success=False, command=expected_task["main_command"])
+                  for i in expected_task["test_init_ids"]]
+        result = dict(tasks={expected_task["id"]: dict(trials=trials)}, split="test", sft_only=False, teacher_calls=0)
+        (output / "runs" / arm / "evaluation.json").write_text(json.dumps(result))
+
+    monkeypatch.setattr(run.subprocess, "run", train)
+    launch(name, "all", output, "--render-gpu", 0)
+    launch(name, "all", output, "--render-gpu", 0)
+    assert stages == ["sft", "baseline", "both"]
+    assert (output / "paired-evaluation.json").is_file()
     manifest = json.loads((output / "run-manifest.json").read_text())
     task = json.loads((output / "task.json").read_text())["tasks"][0]
     assert task["bddl_sha256"] == spec["environment_provenance"]["bddl_sha256"]
     assert task["init_sha256"] == spec["environment_provenance"]["init_sha256"]
-    assert task["render_gpu"] == 0 and task["fsdp_devices"] == 4
-    assert manifest["norm_sha256"] == hashlib.sha256(b"stats").hexdigest()
-    assert manifest["sft_final_params"] == str(params)
-    assert not (output / "runs").exists()
+    assert task["render_gpu"] == 0 and task["physics"] == "native" and task["fsdp_devices"] == 4
+    norm = tmp_path / "official/assets/physical-intelligence/libero/norm_stats.json"
+    assert manifest["norm_sha256"] == run.sha256(norm)
+    proof = json.loads((output / "sft.complete.json").read_text())
+    assert manifest["sft_final_params"] == proof["artifact"]
+    assert manifest["sft_identity"] == proof["sft_identity"]
+    assert manifest["sft_params_sha256"] == proof["params_sha256"]
+
+
+def test_legacy_book_sft_reuse_only_for_book_task_including_resume(launch, tmp_path, monkeypatch):
+    # These are the original fields in the V3 receipt. The mounted path can differ.
+    digest = "acb885508bb7ece546ea790691e1ba2cc75e158c3c2d2b834fc8fac0936a9e40"
+    receipt = tmp_path / "v3-book.complete.json"
+    original = "/trisol/output/rsi-pro-book-v3-r1-seed42/sft/pi05_libero/libero-pro-10-swap-task5-v3-r1-seed42/999/params"
+    receipt.write_text(json.dumps(dict(stage="sft", artifact=original, params_sha256=digest)))
+    moved = tmp_path / "mounted-book/params"
+    moved.mkdir(parents=True)
+    (moved / "shard").write_bytes(b"stand-in for the archived book weights")
+    actual_tree = run.checkpoint_sha256
+    monkeypatch.setattr(run, "checkpoint_sha256", lambda path: digest if path == moved else actual_tree(path))
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **kwargs: pytest.fail("unexpected training launch"))
+    options = ("--sft-receipt", receipt, "--sft-params", moved)
+    book = tmp_path / "book-run"
+    launch("pro_swap_task5", "prepare", book, *options)
+    manifest = json.loads((book / "run-manifest.json").read_text())
+    assert manifest["sft_final_params"] == str(moved)
+    assert not (book / "runs").exists()
+    normalized = book / "sft.complete.json"
+    drawer_spec = run.load_config(CONFIGS / "libero90_task28.json")
+    norm = tmp_path / "official/assets/physical-intelligence/libero/norm_stats.json"
+    assets_lock = run.ROOT / "configs/experiments/libero_v3/pi05-libero-assets.json"
+    drawer_identity = run.sft_identity(drawer_spec, run.sha256(norm), run.sha256(assets_lock))
+    drawer_params = tmp_path / "drawer-weights"
+    drawer_params.mkdir()
+    (drawer_params / "shard").write_bytes(b"drawer weights")
+    drawer_receipt = tmp_path / "drawer.complete.json"
+    drawer_receipt.write_text(json.dumps(dict(stage="sft", artifact=str(drawer_params),
+                                              params_sha256=actual_tree(drawer_params), sft_identity=drawer_identity)))
+    drawer = tmp_path / "drawer-run"
+    launch("libero90_task28", "prepare", drawer, "--sft-receipt", drawer_receipt)
+    for proof in (receipt, normalized):
+        with pytest.raises(ValueError, match="SFT|任务|身份|权重|回执"):
+            launch("libero90_task28", "baseline", drawer, "--resume", "--sft-receipt", proof, "--sft-params", moved)
+        assert not (drawer / "baseline.complete.json").exists()

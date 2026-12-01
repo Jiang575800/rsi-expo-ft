@@ -22,10 +22,17 @@
   "seed": 42,
   "fsdp_devices": 4,
   "sft": {
-    "asset_id": "physical-intelligence/libero",
+    "official_checkpoint": "gs://openpi-assets/checkpoints/pi05_libero",
     "base_config": "pi05_libero",
-    "source_experiment": "libero-pro-10-swap-task5-v3-r1-seed42",
-    "params_sha256": "acb885508bb7ece546ea790691e1ba2cc75e158c3c2d2b834fc8fac0936a9e40"
+    "asset_id": "physical-intelligence/libero",
+    "batch_size": 64,
+    "steps": 1000,
+    "warmup_steps": 100,
+    "peak_lr": 5e-05,
+    "decay_lr": 5e-06,
+    "num_workers": 2,
+    "save_interval": 500,
+    "num_demos": 30
   },
   "online": {
     "max_steps": 10000,

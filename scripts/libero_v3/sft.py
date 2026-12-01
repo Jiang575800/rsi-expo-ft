@@ -43,7 +43,10 @@ def main():
     from scripts.libero_pro.prepare_sft import convert
 
     repo_id = f"rsi-v3/{manifest['experiment']['experiment_id']}-{manifest['config_sha256'][:12]}"
+    repo_id = manifest.get("sft_repo_id", repo_id)
     config = make_sft_config(manifest, repo_id)
+    if manifest.get("sft_resume_if_interrupted"):
+        config = dataclasses.replace(config, resume=True, overwrite=False)
     convert(manifest["task_manifest"], repo_id)
     logging.basicConfig()
     trainer.main(config)

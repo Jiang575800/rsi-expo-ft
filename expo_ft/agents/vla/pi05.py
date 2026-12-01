@@ -657,9 +657,10 @@ class Pi05Agent(Model):
 
         key, rng = jax.random.split(rng)
         key = jax.device_put(key, infer_sharding)
-        infer_train_state = self.inference_state(train_state)
+        if not isinstance(train_state, _InferenceState):
+            train_state = self.inference_state(train_state)
         noise_samples = 1 if not self.freeze_pi05_encoder else num_samples
-        sample_info = _jitted_infer(transformed_inputs, infer_train_state, key, self.train_config.policy_metadata, train, noise_samples)
+        sample_info = _jitted_infer(transformed_inputs, train_state, key, self.train_config.policy_metadata, train, noise_samples)
 
         actions = self._unpad_actions(sample_info["actions"])
         return actions, sample_info["policy_timing"]["infer_ms"]

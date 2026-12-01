@@ -1,5 +1,7 @@
 # EXPO-FT and Real-Time EXPO-FT
 
+本分支包含 RSI 第四版 LIBERO 单任务实验。每个任务用自己的示范做 LoRA SFT，书房可复用第三版书房权重。正式采集使用原版 CPU 物理与控制、GPU 双相机。配置和启动命令见[第四版运行说明](scripts/libero_v4/运行说明.md)。
+
 Code for the papers *"EXPO-FT: Sample-Efficient Reinforcement Learning Finetuning for Vision-Language-Action Models"* and *"Reinforcement Learning for Real-Time Vision-Language-Action Policies"*.
 
 EXPO-FT: **[Project Website](https://pd-perry.github.io/expo-ft)** | **[arXiv](https://arxiv.org/abs/2605.25477)**

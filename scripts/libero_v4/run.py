@@ -1,7 +1,8 @@
-"""第四版单任务运行入口，复用第三版 SFT；两个在线组独立采集、更新和终测。"""
+"""用本任务成功示范训练或核验 LoRA 起点，供两个第四版在线组独立使用。"""
 import argparse
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import subprocess
 import sys
 
 from expo_ft.env.libero_gpu import configure_egl
-from scripts.libero_v3.run import ROOT, checkpoint_sha256, git, json_once, sha256, verify_official
+from scripts.libero_v3.run import ROOT, checkpoint_sha256, final_sft_params, git, json_once, sha256, verify_official
 from scripts.libero_v4.paired import record_paired_result
 
 
@@ -32,9 +33,16 @@ def load_config(path):
             min(task["train_max_episode_steps"], task["eval_max_episode_steps"]) < 1):
         raise ValueError("训练与终测须使用互斥初态和正数时限")
     provenance = spec["environment_provenance"]
-    for digest in (task["demo_sha256"], provenance["bddl_sha256"], provenance["init_sha256"], spec["sft"]["params_sha256"]):
+    for digest in (task["demo_sha256"], provenance["bddl_sha256"], provenance["init_sha256"]):
         if not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("配置中缺少有效的资源 SHA-256")
+    sft = spec["sft"]
+    if (not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", spec["experiment_id"]) or
+            (sft["base_config"], sft["asset_id"]) != ("pi05_libero", "physical-intelligence/libero") or
+            sft["num_demos"] != len(task["demo_ids"]) or sft["batch_size"] != 64 or
+            not 0 <= sft["warmup_steps"] < sft["steps"] or sft["save_interval"] < 1 or
+            not math.isfinite(sft["peak_lr"]) or not 0 < sft["decay_lr"] <= sft["peak_lr"]):
+        raise ValueError("任务 LoRA 训练配置无效")
     if (online["update_type"], online["step_interval"], online["warmup_complete_episodes"], online["timeout_target"],
             online["batch_size"], online["sub_batch_size"], online["utd_ratio"], online["eval_episodes"],
             online["replan_steps"], online["publish_episodes"]) != ("episode", 40, 10, "terminal_zero", 64, 16, 20, 30, 5, 1):
@@ -61,7 +69,8 @@ def build_commands(spec, output, params, official):
     common = [sys.executable, "-u", "train_pi_robo.py", "--config_task=configs/task/libero_pro.py",
               "--config=configs/model/expo_ft_libero_v4_config.py", "--libero_experiment_v4",
               "--checkpoint_buffer", "--checkpoint_model", *(f"--{k}={v}" for k, v in flags.items())]
-    commands = {"sft-eval": [*common, "--run_name=sft-eval", "--libero_sft_only"]}
+    commands = {"sft": [sys.executable, "-m", "scripts.libero_v3.sft", str(output / "sft-manifest.json")],
+                "sft-eval": [*common, "--run_name=sft-eval", "--libero_sft_only"]}
     for arm, switches in spec["arms"].items():
         commands[arm] = [*common, f"--run_name={arm}", *(f"--{k}_enabled" for k, on in switches.items() if on)]
     return commands
@@ -70,14 +79,22 @@ def build_commands(spec, output, params, official):
 def resolve_sft(receipt, params_override, expected):
     proof = json.loads(receipt.read_text())
     if proof.get("stage") != "sft" or proof.get("params_sha256") != expected:
-        raise ValueError("SFT 回执与配置锁定的第三版权重不符")
+        raise ValueError("SFT 回执的阶段或权重摘要不符")
     params = (params_override or Path(proof["artifact"])).resolve()
     if checkpoint_sha256(params) != expected:
         raise ValueError("SFT 权重文件树摘要与回执不符")
     return params
 
 
-def record_run(config, spec, output, demo_root, receipt, params_override, official, openpi):
+def sft_identity(spec, norm_sha256, assets_lock_sha256):
+    task = spec["task"]
+    return dict(task={k: task[k] for k in ("id", "task_id", "train_suite", "main_command", "demo_sha256", "demo_ids")},
+                sft={k: v for k, v in spec["sft"].items() if k != "legacy_v3"},
+                seed=spec["seed"], fsdp_devices=spec["fsdp_devices"], openpi_revision=spec["openpi_revision"],
+                norm_sha256=norm_sha256, official_assets_lock_sha256=assets_lock_sha256)
+
+
+def record_sft_plan(config, spec, output, demo_root, official, openpi):
     config_key = config.relative_to(ROOT).as_posix()
     if (git(ROOT, "status", "--porcelain", "--untracked-files=no") or
             git(ROOT, "show", f"HEAD:{config_key}") != config.read_text().strip()):
@@ -89,22 +106,91 @@ def record_run(config, spec, output, demo_root, receipt, params_override, offici
     demo = (demo_root / task["demo_path"]).resolve()
     if not demo.is_relative_to(demo_root) or sha256(demo) != task["demo_sha256"]:
         raise ValueError("本任务示范的路径或 SHA-256 不符")
-    params = resolve_sft(receipt, params_override, spec["sft"]["params_sha256"])
     lock = ROOT / "configs/experiments/libero_v3/pi05-libero-assets.json"
+    assets = json.loads(lock.read_text())
+    if assets["source"] != spec["sft"]["official_checkpoint"]:
+        raise ValueError("SFT 官方预训练权重来源与资源清单不一致")
     norm = f"assets/{spec['sft']['asset_id']}/norm_stats.json"
-    norm_lock = json.loads(lock.read_text())["objects"][norm]
-    verify_official(official, {"objects": {norm: norm_lock}})
-    commands = build_commands(spec, output, params, official)
-    manifest = dict(experiment=spec, code_revision=git(ROOT, "rev-parse", "HEAD"), config_sha256=sha256(config),
-                    config_path=config_key, openpi_root=str(openpi), sft_final_params=str(params),
-                    sft_receipt_sha256=sha256(receipt), norm_sha256=sha256(official / norm),
-                    commands=commands)
+    verify_official(official, {"objects": {norm: assets["objects"][norm]}})
+    norm_digest, lock_digest = sha256(official / norm), sha256(lock)
+    config_digest = sha256(config)
+    manifest = dict(experiment=spec, code_revision=git(ROOT, "rev-parse", "HEAD"), config_sha256=config_digest,
+                    config_path=config_key, openpi_root=str(openpi), official_params=str(official / "params"),
+                    official_assets=str(official / "assets"), official_assets_lock_sha256=lock_digest,
+                    norm_sha256=norm_digest, task_manifest=str(output / "task.json"),
+                    sft_checkpoint_root=str(output / "sft"), sft_final_params=str(final_sft_params(spec, output)),
+                    lerobot_home=str(output / "lerobot"), sft_resume_if_interrupted=True,
+                    sft_repo_id=f"rsi-v4/{spec['experiment_id']}-{config_digest[:12]}",
+                    sft_identity=sft_identity(spec, norm_digest, lock_digest))
     resources = spec["environment_provenance"]
     entry = dict(task, demo_path=str(demo), bddl_sha256=resources["bddl_sha256"], init_sha256=resources["init_sha256"],
                  fsdp_devices=spec["fsdp_devices"], **spec["gpu"])
+    plan_path = output / "sft-manifest.json"
+    checkpoint_dir = Path(manifest["sft_final_params"]).parent.parent
+    if not plan_path.exists() and (any(checkpoint_dir.glob("*")) or (output / "run-manifest.json").exists()):
+        raise ValueError("已有输出缺少此次任务的 SFT 输入记录，请为本次实验使用独立输出目录")
     json_once(output / "task.json", {"tasks": [entry]})
-    json_once(output / "run-manifest.json", manifest)
+    json_once(plan_path, manifest)
     return manifest
+
+
+def receipt_digest(receipt, plan):
+    proof = json.loads(receipt.read_text())
+    if proof.get("stage") != "sft" or not re.fullmatch("[0-9a-f]{64}", str(proof.get("params_sha256"))):
+        raise ValueError("SFT 回执缺少有效的阶段或参数摘要")
+    if "sft_identity" in proof:
+        if proof["sft_identity"] != plan["sft_identity"]:
+            raise ValueError("SFT 回执与本任务的指令、示范或训练配置不一致")
+    else:
+        legacy = plan["experiment"]["sft"].get("legacy_v3")
+        if not legacy or proof["params_sha256"] != legacy["params_sha256"]:
+            raise ValueError("旧版 SFT 回执与本任务核准的参数摘要不一致")
+        config = ROOT / legacy["config_path"]
+        if sha256(config) != legacy["config_sha256"]:
+            raise ValueError("旧版 SFT 来源配置摘要不一致")
+        source = json.loads(config.read_text())
+        identity = sft_identity(source, plan["norm_sha256"], plan["official_assets_lock_sha256"])
+        if identity != plan["sft_identity"]:
+            raise ValueError("旧版 SFT 来源与当前任务或示范不一致")
+    return proof["params_sha256"]
+
+
+def ensure_sft(output, plan, source, params_override, *, train, lock_fd):
+    local = output / "sft.complete.json"
+    if source is not None or local.exists():
+        receipt = source or local
+        digest = receipt_digest(receipt, plan)
+        params = resolve_sft(receipt, params_override, digest)
+        if local.exists():
+            if receipt_digest(local, plan) != digest or Path(json.loads(local.read_text())["artifact"]) != params:
+                raise ValueError("已记录的本次 SFT 起点与所选权重不一致")
+            return params, digest
+        origin = dict(receipt_sha256=sha256(receipt))
+    else:
+        if not train:
+            raise FileNotFoundError("缺少本任务 SFT，请先执行 sft 阶段或提供本任务的 --sft-receipt")
+        params = Path(plan["sft_final_params"])
+        official = Path(plan["official_params"]).parent
+        assets = json.loads((ROOT / "configs/experiments/libero_v3/pi05-libero-assets.json").read_text())
+        verify_official(official, assets)
+        cmd = build_commands(plan["experiment"], output, params, official)["sft"]
+        env = openpi_environment(plan)
+        env.update(HF_LEROBOT_HOME=plan["lerobot_home"], WANDB_MODE="disabled")
+        # An orphaned trainer still owns the run lock until its checkpoint writes finish.
+        subprocess.run(cmd, env=env, cwd=ROOT, check=True, pass_fds=(lock_fd,))
+        digest = checkpoint_sha256(params)
+        origin = dict(sft_manifest_sha256=sha256(output / "sft-manifest.json"))
+    json_once(local, dict(stage="sft", artifact=str(params), params_sha256=digest,
+                          sft_identity=plan["sft_identity"], origin=origin))
+    return params, digest
+
+
+def openpi_environment(manifest):
+    env = os.environ.copy()
+    openpi = Path(manifest["openpi_root"])
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (
+        str(openpi / "src"), str(openpi / "packages/openpi-client/src"), env.get("PYTHONPATH"))))
+    return env
 
 
 def run_stage(stage, output, manifest, resume):
@@ -117,12 +203,9 @@ def run_stage(stage, output, manifest, resume):
             raise ValueError(f"阶段回执与逐局评估不符：{result}")
         return
     stage_dir.mkdir(parents=True, exist_ok=True)
-    env = os.environ.copy()
+    env = openpi_environment(manifest)
     env.update(WANDB_MODE="disabled", RSI_RENDER_REPORT=str(stage_dir / "renderer.json"))
     configure_egl(env, spec["gpu"])
-    openpi = Path(manifest["openpi_root"])
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, (
-        str(openpi / "src"), str(openpi / "packages/openpi-client/src"), env.get("PYTHONPATH"))))
     if stage == "both":
         env.pop("RSI_TEACHER_QUEUE", None)
         env.update(RSI_TEACHER_TRANSPORT=spec["teacher"]["transport"], RSI_TEACHER_MODEL=spec["teacher"]["responses_model"],
@@ -139,12 +222,12 @@ def run_stage(stage, output, manifest, resume):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("stage", choices=("check", "prepare", *ARMS, "sft-eval", "all"))
+    parser.add_argument("stage", choices=("check", "prepare", "sft", *ARMS, "sft-eval", "all"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--demo-root", type=Path)
-    parser.add_argument("--official-checkpoint", type=Path, help="含第三版所用归一化文件的目录")
-    parser.add_argument("--sft-receipt", type=Path)
-    parser.add_argument("--sft-params", type=Path, help="已迁移的第三版 SFT 参数目录")
+    parser.add_argument("--official-checkpoint", type=Path, help="官方 pi05_libero 目录，训练 SFT 时须含完整参数")
+    parser.add_argument("--sft-receipt", type=Path, help="可选，复用本任务已完成的 SFT")
+    parser.add_argument("--sft-params", type=Path, help="迁移后的参数目录，须与回执文件树摘要一致")
     parser.add_argument("--openpi-root", type=Path, default=ROOT / "expo_ft/agents/vla/openpi")
     parser.add_argument("--render-gpu", type=int, choices=range(4), help="EGL 渲染卡的可见序号，写入本次不可变清单")
     parser.add_argument("--resume", action="store_true", help="从所选在线组自己的断点与回放恢复")
@@ -156,18 +239,26 @@ def main():
     if args.resume and args.stage not in ARMS:
         parser.error("--resume 须指定一个在线组")
     if args.stage == "check":
-        commands = build_commands(spec, output, args.sft_params or Path("<第三版SFT参数>"),
-                                  args.official_checkpoint or Path("<第三版归一化目录>"))
+        commands = build_commands(spec, output, args.sft_params or final_sft_params(spec, output),
+                                  args.official_checkpoint or Path("<官方pi05_libero目录>"))
         print(json.dumps(dict(experiment=spec, commands=commands), ensure_ascii=False, indent=2))
         return
-    if not all((args.demo_root, args.official_checkpoint, args.sft_receipt)):
-        parser.error("实际运行需要 --demo-root、--official-checkpoint 和 --sft-receipt")
+    if not (args.demo_root and args.official_checkpoint):
+        parser.error("实际运行需要 --demo-root 和 --official-checkpoint")
+    if args.sft_params and not args.sft_receipt:
+        parser.error("--sft-params 须同时提供 --sft-receipt")
     output.mkdir(parents=True, exist_ok=True)
     with (output / ".run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        manifest = record_run(config, spec, output, args.demo_root.resolve(), args.sft_receipt,
-                              args.sft_params, args.official_checkpoint.resolve(), args.openpi_root.resolve())
-        if args.stage == "prepare":
+        official = args.official_checkpoint.resolve()
+        plan = record_sft_plan(config, spec, output, args.demo_root.resolve(), official, args.openpi_root.resolve())
+        params, digest = ensure_sft(output, plan, args.sft_receipt, args.sft_params,
+                                    train=args.stage in ("sft", "all"), lock_fd=lock.fileno())
+        manifest = dict(plan, sft_final_params=str(params), sft_params_sha256=digest,
+                        sft_receipt_sha256=sha256(output / "sft.complete.json"),
+                        commands=build_commands(spec, output, params, official))
+        json_once(output / "run-manifest.json", manifest)
+        if args.stage in ("sft", "prepare"):
             return
         for stage in ARMS if args.stage == "all" else (args.stage,):
             run_stage(stage, output, manifest, args.resume)

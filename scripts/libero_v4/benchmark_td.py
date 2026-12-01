@@ -165,8 +165,11 @@ def benchmark_manifest(path, stage, demo_ids, pairs, seed, scopes):
     data = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec(sharding.DATA_AXIS))
     replicated = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec())
     restore = stage != 'initial'
-    if not restore and checkpoint_sha256(Path(cfg.pi05_weight_loader_path)) != spec['sft']['params_sha256']:
-        raise ValueError('SFT 权重目录与正式运行回执不符')
+    if not restore:
+        # 最初的第四版在配置内锁定摘要，按任务微调后由运行清单记录实际产物。
+        expected = manifest.get('sft_params_sha256', spec['sft'].get('params_sha256'))
+        if checkpoint_sha256(Path(cfg.pi05_weight_loader_path)) != expected:
+            raise ValueError('SFT 权重目录与正式运行回执不符')
     actor, state, target, kwargs, meta = build_pi05(cfg, spec['seed'], mesh, data, replicated, restore, task.main_command)
     cameras = tuple(task.config.critic_camera_keys)
     action = np.asarray(rows[0]['actions'])[None]

@@ -62,7 +62,8 @@ def test_settlement_survives_resume_and_does_not_charge_warmup_or_partial():
                          eligible_steps=423, update_remainder=23, budget_cut_steps=38)
 
 
-def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, monkeypatch):
+@pytest.mark.parametrize("tail_steps", [0, 14], ids=["evaluate-next", "rollout-next"])
+def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, monkeypatch, tail_steps):
     """运行宿主入口，以确定性控制器和模型替身检查实际结算与检查点。"""
     import json
 
@@ -80,7 +81,7 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
         warmup_complete_episodes=10, timeout_target="terminal_zero", replan_steps=5,
         decision_enabled=False, hindsight_enabled=False, lambda_sub=1.0, batch_size=64,
         utd_ratio=20, sub_batch_size=16, num_batch=1, update_type="episode", num_updates=0,
-        step_interval=40, libero_eval_only=False, libero_eval_episodes=30, max_steps=107,
+        step_interval=40, libero_eval_only=False, libero_eval_episodes=30, max_steps=213 + tail_steps,
         checkpoint_buffer=False, checkpoint_model=True, checkpoint_interval=5200,
     )
     manager = SimpleNamespace(wait_until_finished=lambda: None)
@@ -90,7 +91,7 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
         last_init_id = 0
 
         def __init__(self, config, *, seed, split):
-            self.length = 5 if seed < flags.seed + 10 else 43
+            self.length = 5 if seed < flags.seed + 10 else 163
             self.success = seed == flags.seed
             self.t = 0
 
@@ -162,12 +163,13 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
     driver.run_training(flags, [task], Agent(), processor, manager, save, tmp_path, 0)
     summary = json.loads((tmp_path / "training-summary.json").read_text())
     rows = [json.loads(s) for s in (tmp_path / "episodes.jsonl").read_text().splitlines()]
-    assert [r["updates"] for r in rows] == [0] * 10 + [1, 1]
-    assert [r["end_reason"] for r in rows] == ["success"] + ["task_timeout"] * 10 + ["budget_cut"]
-    assert (summary["update_remainder"], summary["warmup_steps"], summary["budget_cut_steps"]) == (3, 50, 14)
-    assert summary["optimizer_updates"] == dict(critic=20, actor=1, editor=1, temperature=1, filter=19)
-    assert summary["filter_skipped_updates"] == 1 and summary["td_denoised_trajectories"] == 1280
-    assert json.loads((tmp_path / "evaluation.json").read_text())["refreshes"] == 2
+    assert [r["updates"] for r in rows] == [0] * 10 + [4] + ([4] if tail_steps else [])
+    assert [r["end_reason"] for r in rows] == ["success"] + ["task_timeout"] * 10 + (["budget_cut"] if tail_steps else [])
+    assert (summary["update_remainder"], summary["warmup_steps"], summary["budget_cut_steps"]) == (3, 50, tail_steps)
+    assert summary["optimizer_updates"] == dict(critic=80, actor=4, editor=4, temperature=4, filter=76)
+    assert summary["filter_skipped_updates"] == 4 and summary["td_denoised_trajectories"] == 5120
+    assert [r["performance"]["infer_cache_refreshes"] for r in rows] == [1] + [0] * 10 + ([1] if tail_steps else [])
+    assert json.loads((tmp_path / "evaluation.json").read_text()) == {"refreshes": 2, "final_q_steps": 80}
 
     driver.run_training(flags, [task], saved[50], processor, manager, save, tmp_path, 50)
     resumed = json.loads((tmp_path / "training-summary.json").read_text())
@@ -178,7 +180,7 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
     assert resumed_perf["infer_cache_refreshes"] == 3  # 恢复的参数需要一次额外的首次刷新
     assert perf["outer_update_seconds"] >= 0
     assert rows[10]["outer_updates"][0]["filter_grad_norm"] == 0.2
-    assert summary["draw_counts"] == {"online_positive_q_draws": 21}
+    assert summary["draw_counts"] == {"online_positive_q_draws": 84}
 
     # 模拟首个已提交模型之前中断：保留已付费回执和旧尝试数据，以原 SFT 重建。
     flags.resume = True
@@ -195,8 +197,34 @@ def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, 
     assert teacher.read_text() == '{"paid":true}'
     assert list((tmp_path / "uncommitted").glob("*/buffers/000000000001.pkl"))
     fresh_rows = [json.loads(s) for s in (tmp_path / "episodes.jsonl").read_text().splitlines()]
-    assert len(fresh_rows) == 12 and fresh_rows[0]["episode"] != rows[0]["episode"]
+    assert len(fresh_rows) == len(rows) and fresh_rows[0]["episode"] != rows[0]["episode"]
     assert not buffers.exists()  # 该测试的处理器关闭回放落盘
+
+
+def test_pi05_rollout_reuses_preplaced_inference_weights(monkeypatch):
+    jax = pytest.importorskip("jax")
+    pytest.importorskip("openpi")
+    from test_rsi_actor import actor_batch, learner
+
+    agent = learner(min(4, len(jax.devices())))
+    actor = agent.actor
+    actor.train_config.policy_metadata = {}
+    train_state = jax.device_put(agent.actor_train_state, actor.replicated_sharding)
+    cached = actor.inference_state(train_state)
+    assert all(weight.devices() == {jax.devices()[0]} for weight in jax.tree.leaves(cached.params))
+    inputs = actor_batch(1, 0., 2)
+    rng = jax.random.PRNGKey(18)
+    expected, _ = actor.sample_actions(inputs, train_state, rng)
+    device_put = jax.device_put
+
+    def put(value, *args, **kwargs):
+        assert value is not cached.params, "Rollout submitted the cached actor weights for placement again"
+        return device_put(value, *args, **kwargs)
+
+    monkeypatch.setattr(jax, "device_put", put)
+    for _ in range(2):
+        actual, _ = actor.sample_actions(inputs, cached, rng)
+        np.testing.assert_array_equal(actual, expected)
 
 
 def test_sampled_terminal_targets_eligible_windows_and_sampling_counts(monkeypatch):
