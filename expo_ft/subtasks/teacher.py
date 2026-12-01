@@ -22,6 +22,7 @@ import numpy as np
 
 from ._storage import digest, locked, read_json, write_json
 from .budget import Budget, BudgetError
+from .platform_proxy import PlatformProxy
 
 _OPENAI_RESPONSES = "https://api.openai.com/v1/responses"
 DECISION_API = "/v1/decisions"
@@ -207,7 +208,8 @@ def _panel(observation):
 class Teacher:
     """Pass request(operation, content, schema) for deterministic local testing."""
 
-    def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None, v3_horizon=None):
+    def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None, v3_horizon=None,
+                 transport=None):
         self.root = Path(root) / "teacher"
         # Separate experiment arms may share the frozen task menus while keeping
         # their per-episode decisions, snapshots and failure receipts independent.
@@ -221,19 +223,46 @@ class Teacher:
         self._opener = urllib.request.build_opener(_NoRedirect())
         self.api_key = api_key
         self.budget = None
-        self._queued = False
+        self._durable_requests = False
+        self._proxy = None
         self.request = request or self.request_api
         if request is None:
-            if os.environ.get("RSI_TEACHER_QUEUE"):
+            mode = transport or os.environ.get("RSI_TEACHER_TRANSPORT")
+            if mode == "platform_proxy":
+                from . import relay
+
+                if not _is_official_endpoint(self.endpoint) or relay.configured_model() != self.model:
+                    raise ValueError("平台代理须使用本次清单指定的官方教师模型与服务")
+                path = Path(os.environ.get("RSI_TEACHER_BUDGET", ""))
+                if not path.is_absolute():
+                    raise BudgetError("平台教师需要已初始化的持久账本绝对路径")
+                self.budget = Budget(path)
+                self._proxy = PlatformProxy(os.environ.get("RSI_TEACHER_PROXY", ""), self.root, self.budget)
+                self._durable_requests = True
+                self.request = partial(self._proxy.request, request_api=self.request_api)
+            elif mode not in (None, "stream"):
+                raise ValueError("未知教师传输模式")
+            elif os.environ.get("RSI_TEACHER_QUEUE"):
                 from .relay import configured_model, queue_request
                 if self.v3_horizon is not None and configured_model() != self.model:
                     raise ValueError("第三版需将 RSI_TEACHER_MODEL 设为 gpt-6.2-astra")
-                self._queued = True
+                self._durable_requests = True
                 self.request = partial(queue_request, require_live=True) if self.v3_horizon is not None else queue_request
             elif os.environ.get("RSI_TEACHER_BUDGET"):
                 self.budget = Budget(os.environ["RSI_TEACHER_BUDGET"])
 
+    def close(self):
+        if self._proxy is not None:
+            self._proxy.close()
+
+    def _reserve(self, bound, operation):
+        if self._proxy is not None:
+            self._proxy.prepare()
+        return self.budget.reserve(bound, operation=operation)
+
     def _post_json(self, endpoint, key, payload):
+        if self._proxy is not None:
+            return self._proxy.post_json(endpoint, key, payload)
         request = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"),
                                          headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         with self._opener.open(request, timeout=180) as response:
@@ -272,7 +301,7 @@ class Teacher:
         # No cache breakpoints. Global Decisions charges input only, at double rate above 272K.
         long_rate = 200_000  # micro-USD per million input tokens
         bound = _cost(_DECISION_CONTEXT, 0, long_rate, 0)
-        reservation = self.budget.reserve(bound, operation="decision")
+        reservation = self._reserve(bound, "decision")
         body = self._post_json("https://api.openai.com" + DECISION_API, key, payload)
         if not isinstance(body, dict) or not re.fullmatch(
             r"gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?", str(body.get("model", ""))
@@ -368,7 +397,7 @@ class Teacher:
             context_limit, input_rate, output_rate = _billing_bounds(endpoint, self.model)
             upper_bound = _cost(context_limit, output_limit, input_rate, output_rate)
         # Only the free official input count precedes this atomic budget reservation.
-        reservation = self.budget.reserve(upper_bound, operation=operation)
+        reservation = self._reserve(upper_bound, operation)
         body = self._post_json(endpoint, key, payload)
         if official_astra and isinstance(body, dict):
             try:
@@ -468,7 +497,7 @@ class Teacher:
                 raise ValueError("菜单审核归档与本次任务不匹配")
             if trace["status"] == "approved":
                 return trace["approved_menu"]
-            if trace["status"] == "rejected" or not self._queued:
+            if trace["status"] == "rejected" or not self._durable_requests:
                 raise ValueError("已有未通过或中断的菜单审核，请检查归档")
         else:
             attempts = self._archived_menu_rejection(main_command) or [{"phase": "initial"}]

@@ -70,7 +70,10 @@ def _split_params(agent: Any) -> tuple[Any, dict[str, at.Params]]:
         "critic_params": critic_params,
         "actor_params": actor_params
     }
-    return agent, params
+    if isinstance(agent, FilteredEXPOLearner):
+        params["filter_critic_params"] = agent.filter_critic.params
+        agent = agent.replace(filter_critic=agent.filter_critic.replace(params={}))
+    return agent.replace(_infer_cache=None), params
 
 
 def _merge_params(agent: Any, params: dict[str, at.Params]) -> Any:
@@ -93,6 +96,8 @@ def _merge_params(agent: Any, params: dict[str, at.Params]) -> Any:
         critic=critic,
         actor_train_state=actor_train_state,
     )
+    if isinstance(agent, FilteredEXPOLearner):
+        agent = agent.replace(filter_critic=agent.filter_critic.replace(params=params["filter_critic_params"]))
     return agent
 
 
@@ -274,8 +279,22 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         use_full_augmentation: bool = True,
         critic_camera_keys: Tuple[str, ...] = CRITIC_CAMERA_KEYS,
         critic_task_count: int = 0,
+        defer_initial_infer_cache: bool = False,
+        td_candidate_mode: str = "full",
+        filter_N: int = 8,
+        filter_num_qs: int = 2,
+        filter_temperature: float = 0.,
+        filter_n_edit: int = 8,
+        filter_add_delayed_obs: bool = False,
         **kwargs,
     ):
+        if td_candidate_mode not in ("full", "filtered_seed"):
+            raise ValueError(f"Unsupported TD candidate mode: {td_candidate_mode}")
+        if td_candidate_mode == "filtered_seed" and (
+            filter_N < 1 or filter_num_qs < 1 or filter_n_edit < 0
+            or filter_temperature != 0 or filter_add_delayed_obs
+        ):
+            raise ValueError("Synchronous TD filtering requires a positive pool and ensemble, nonnegative edits, argmax and current observations")
         if type(critic_task_count) is not int or critic_task_count < 0:
             raise ValueError("critic_task_count must be a nonnegative integer")
         if critic_task_count and not include_state:
@@ -432,7 +451,24 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         )(temp)
 
 
+        filter_kwargs = {}
+        if td_candidate_mode == "filtered_seed":
+            filter_def = PixelMultiplexer(
+                network_cls=partial(Ensemble, net_cls=partial(StateActionValue, base_cls=critic_base_cls), num=filter_num_qs),
+                latent_dim=latent_dim_state,
+                include_state=include_state,
+            )
+            noise_example = jnp.zeros((1, action_horizon * actor.model_config.action_dim))
+            # Derive a dedicated key without advancing the rollout or network initializers.
+            filter_params = filter_def.init(jax.random.fold_in(critic_key, 1), critic_observations,
+                                            noise_example, p=critic_states_ext)["params"]
+            filter_critic = TrainState.create(apply_fn=filter_def.apply, params=filter_params, tx=optax.adam(critic_lr))
+            filter_sharding = _sharding.fsdp_sharding(jax.eval_shape(lambda: filter_critic), mesh)
+            filter_kwargs = dict(filter_critic=jax.device_put(filter_critic, filter_sharding),
+                                 filter_N=filter_N, filter_n_edit=filter_n_edit)
+            cls = FilteredEXPOLearner
         agent = cls(
+            **filter_kwargs,
             rng=rng,
             actor=actor,
             actor_train_state=actor_train_state,
@@ -472,7 +508,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             actor_success_only=actor_success_only,
             critic_camera_keys=tuple(critic_camera_keys),
         )
-        if not resume:
+        if not resume and not defer_initial_infer_cache:
             agent = agent.cache_infer_params()
         return agent
 
@@ -510,10 +546,11 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
     def _encode_observations(self, observations, encoder_params=None, stop_gradient=True):
         params = encoder_params or self.batch_encoder.params
         if self.encode_batch_split > 1:
-            one_call = observations.shape[0] // self.encode_batch_split
+            size = observations.shape[0]
+            width = (size + self.encode_batch_split - 1) // self.encode_batch_split
             chunks = [
-                batch_encode(self.batch_encoder.apply_fn, params, observations[i * one_call:(i + 1) * one_call], stop_gradient=stop_gradient)
-                for i in range(self.encode_batch_split)
+                batch_encode(self.batch_encoder.apply_fn, params, observations[start:start + width], stop_gradient=stop_gradient)
+                for start in range(0, size, width)
             ]
             return jnp.concatenate(chunks)
         return batch_encode(self.batch_encoder.apply_fn, params, observations, stop_gradient=stop_gradient)
@@ -521,10 +558,11 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
     def _compute_q_split(self, critic_fn, critic_params, obs, actions, states):
         if self.batch_split > 1:
             total = obs.shape[0]
-            one_call = total // self.batch_split
+            width = (total + self.batch_split - 1) // self.batch_split
             q_list = [
-                compute_q(critic_fn, critic_params, obs[i * one_call:(i + 1) * one_call], actions[i * one_call:(i + 1) * one_call], states[i * one_call:(i + 1) * one_call], self.num_min_qs)
-                for i in range(self.batch_split)
+                compute_q(critic_fn, critic_params, obs[start:start + width], actions[start:start + width],
+                          states[start:start + width], self.num_min_qs)
+                for start in range(0, total, width)
             ]
             return jnp.concatenate(q_list)
         return compute_q(critic_fn, critic_params, obs, actions, states, self.num_min_qs)
@@ -617,17 +655,26 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         sample_info = {"sample_time": sample_time}
         return jnp.array(action), self.replace(rng=rng), sample_info
 
-    def sample_batch_actions(self, batch):
-        critic_obs = batch["next_observations"] if self.critic_task_count else jnp.squeeze(batch["next_observations"])
-        critic_obs = jax.device_put(critic_obs)
+    def sample_batch_actions(self, batch, *, noise_pool=None, diagnostic_mode=None, return_base_scores=False):
+        """Build TD proposals. Diagnostics may supply a fixed [B, N, H, D_pad] noise bank."""
+        critic_obs = jax.device_put(batch["next_observations"])
         batch_size = critic_obs.shape[0]
-        states = batch["next_critic_states"] if self.critic_task_count else jnp.squeeze(batch["next_states"])
-        states = jax.device_put(states, self.data_sharding)
+        states = jax.device_put(batch["next_critic_states"], self.data_sharding)
+        has_filter = getattr(self, "filter_critic", None) is not None
+        mode = diagnostic_mode or getattr(self, "td_diagnostic_mode", None) or ("filtered_seed" if has_filter else "full")
+        if noise_pool is None:
+            noise_pool = batch.get("td_noise_pool")
+        if mode not in ("full", "filtered_seed", "random_seed") or (mode != "full" and not has_filter):
+            raise ValueError(f"Unsupported seed-selection mode for this learner: {mode}")
+        filtered = mode == "filtered_seed"
+        single_seed = mode != "full"
+        n_base = 1 if single_seed else self.N
+        n_edit = self.filter_n_edit if single_seed else self.n_edit_samples
         rng = self.rng
 
         # Prepare VLA inputs
         transformed_inputs = prepare_actor_sampling_batch(batch)
-        if not self.freeze_encoder:
+        if not self.freeze_encoder and n_base > 1:
             def repeat_value(v, n):
                 if v is None:
                     return None
@@ -635,45 +682,64 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
                     return {k: repeat_value(vv, n) for k, vv in v.items()}
                 else:
                     return jnp.repeat(v, n, axis=0)
-            transformed_inputs = {k: repeat_value(v, self.N) for k, v in transformed_inputs.items()}
+            transformed_inputs = {k: repeat_value(v, n_base) for k, v in transformed_inputs.items()}
 
         # Encode observations
         encoded_obs = self._encode_observations(critic_obs, stop_gradient=True)
         encoded_obs = jax.device_put(encoded_obs, self.data_sharding)
 
-        # Sample base actions from VLA
         key, rng = jax.random.split(rng)
-        actor_actions, sample_time = self.actor.sample_training_actions(
-            transformed_inputs=transformed_inputs,
-            train_state=self.actor_train_state,
-            rng=key,
-            train=False,
-            num_samples=self.N if self.freeze_encoder else 1,
+        sampling_args = {}
+        filter_info = {}
+        if single_seed or noise_pool is not None:
+            pool_size = self.filter_N if single_seed else n_base
+            shape = (batch_size, pool_size, self.action_horizon, self.actor.model_config.action_dim)
+            if noise_pool is None:
+                noise_pool = jax.random.normal(jax.random.fold_in(key, 1), shape)
+            elif noise_pool.shape != shape:
+                raise ValueError(f"Expected TD noise pool {shape}, got {noise_pool.shape}")
+            if filtered:
+                flat = noise_pool.reshape(batch_size * pool_size, -1)
+                scores = compute_q(self.filter_critic.apply_fn, self.filter_critic.params,
+                                   jnp.repeat(encoded_obs, pool_size, axis=0), flat,
+                                   jnp.repeat(states, pool_size, axis=0)).reshape(batch_size, pool_size)
+                selected = jnp.argmax(scores, axis=1)
+                filter_info = dict(filter_q_selected_mean=jnp.max(scores, axis=1).mean(),
+                                   filter_q_pool_mean=scores.mean(),
+                                   filter_q_pool_std=scores.std(axis=1).mean())
+            elif mode == "random_seed":
+                selected = jax.random.randint(jax.random.fold_in(key, 2), (batch_size,), 0, pool_size)
+            if single_seed:
+                kept_noise = noise_pool[jnp.arange(batch_size), selected]
+                sampling_args["noise"] = kept_noise[:, None]
+            else:
+                sampling_args["noise"] = noise_pool if self.freeze_encoder else noise_pool.reshape(
+                    batch_size * n_base, 1, *shape[2:])
+        actor_actions, _ = self.actor.sample_training_actions(
+            transformed_inputs=transformed_inputs, train_state=self.actor_train_state, rng=key,
+            train=False, num_samples=n_base if self.freeze_encoder else 1, **sampling_args,
         )
-        actor_actions = actor_actions[:, :self.replan_steps, :]
-        actions = actor_actions.reshape(batch_size, self.N, self.full_action_dim)
+        actions = actor_actions[:, :self.replan_steps, :].reshape(batch_size, n_base, self.full_action_dim)
+        total_candidates = n_base + n_edit
 
-        # Sample edit actions
-        total_candidates = self.N + self.n_edit_samples
-
-        if self.n_edit_samples > 0:
+        if n_edit > 0:
             key, rng = jax.random.split(rng, 2)
-            r_observations = jax.device_put(jnp.repeat(encoded_obs, self.n_edit_samples, axis=0), self.data_sharding)
-            r_states = jax.device_put(jnp.repeat(states, self.n_edit_samples, axis=0), self.data_sharding)
-            d_actions = actions.copy()[:, :self.n_edit_samples].reshape(-1, actions.shape[-1])
-
+            r_observations = jax.device_put(jnp.repeat(encoded_obs, n_edit, axis=0), self.data_sharding)
+            r_states = jax.device_put(jnp.repeat(states, n_edit, axis=0), self.data_sharding)
+            bases = jnp.repeat(actions, n_edit, axis=1) if single_seed else actions[:, :n_edit]
+            d_actions = bases.reshape(-1, self.full_action_dim)
             r_samples, edit_scaled, rng = self._sample_edit(key, self.edit_actor.params, r_observations, r_states, d_actions)
             mean_d_actions_norm = jnp.mean(jnp.linalg.norm(d_actions, axis=1))
             mean_edit_scaled_norm = jnp.mean(jnp.linalg.norm(edit_scaled, axis=1))
 
-            actions = jnp.concatenate([actions, r_samples.reshape(batch_size, self.n_edit_samples, -1)], axis=1)
+            actions = jnp.concatenate([actions, r_samples.reshape(batch_size, n_edit, -1)], axis=1)
         
         else:
             mean_d_actions_norm = jnp.array(0.0, dtype=jnp.float32)
             mean_edit_scaled_norm = jnp.array(0.0, dtype=jnp.float32)
 
-        # Select best actions via Q-values
-        if self.N > 1:
+        # The winning unedited action also provides the filter regression label.
+        if single_seed or self.N > 1 or return_base_scores:
             key, rng = jax.random.split(rng)
             target_params = subsample_image_ensemble(
                 key, self.target_critic.params, self.num_min_qs, self.num_qs
@@ -691,8 +757,16 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             batch_indices = jnp.arange(batch_size)
             best_actions = actions[batch_indices, best_indices]
 
-            without_edit_mask = best_indices < self.N
-            with_edit_mask = (best_indices >= self.N) & (best_indices < total_candidates)
+            if return_base_scores:
+                filter_info["base_scores"] = qs[:, :n_base]
+                if single_seed:
+                    filter_info["seed_index"] = selected
+            if filtered:
+                filter_info["_filter_batch"] = dict(encoded_obs=encoded_obs, states=states,
+                                                     noise_flat=kept_noise.reshape(batch_size, -1),
+                                                     q_target=jax.lax.stop_gradient(qs[:, 0]))
+            without_edit_mask = best_indices < n_base
+            with_edit_mask = (best_indices >= n_base) & (best_indices < total_candidates)
             vf_select_ratio_without_edit = jnp.mean(without_edit_mask.astype(jnp.float32))
             vf_select_ratio_with_edit = jnp.mean(with_edit_mask.astype(jnp.float32))
         else:
@@ -701,6 +775,8 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
             vf_select_ratio_with_edit = 0
 
         sample_info_extra = {
+            **filter_info,
+            "td_denoised_trajectories": jnp.asarray(batch_size * n_base),
             "select_ratio_without_edit": vf_select_ratio_without_edit,
             "select_ratio_with_edit": vf_select_ratio_with_edit,
             "mean_d_actions_norm": mean_d_actions_norm,
@@ -708,8 +784,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         }
 
         rng, _ = jax.random.split(rng, 2)
-        selected_actions = best_actions if self.critic_task_count else best_actions.squeeze()
-        return jnp.array(selected_actions), sample_info_extra, rng
+        return best_actions, sample_info_extra, rng
          
     def update_edit_actor(self, batch: DatasetDict) -> Tuple[AgentLearner, Dict[str, float]]:
         key, rng = jax.random.split(self.rng)
@@ -895,14 +970,20 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         target_critic = self.target_critic.replace(params=target_critic_params)
         info["target_critic_param_norm"] = optax.global_norm(target_critic_params)
 
+        updated = self.replace(critic=critic, target_critic=target_critic, batch_encoder=batch_encoder)
+        filter_batch = sample_info.pop("_filter_batch", None)
+        if filter_batch is not None:
+            valid = (batch["valids"] > 0) & (batch["masks"] > 0)
+            filter_critic, metrics = _update_filter(self.filter_critic, filter_batch, valid, jax.random.fold_in(key, 1))
+            updated = updated.replace(filter_critic=filter_critic)
+            info.update(metrics)
         info.update(sample_info)
-
-        return self.replace(critic=critic, target_critic=target_critic, batch_encoder=batch_encoder, rng=rng), info
+        return updated.replace(rng=rng), info
 
 
     def update(
         self, agent, batch: DatasetDict, utd_ratio: int, actor_batch: DatasetDict = None, *,
-        sub_actor_batch: DatasetDict = None, lambda_sub: float = 0.0,
+        sub_actor_batch: DatasetDict = None, lambda_sub: float = 0.0, refresh_infer_cache: bool = True,
     ):
         """Optionally supervise Pi05 on complete, normalized subtask action windows."""
         if not np.isfinite(lambda_sub) or lambda_sub < 0:
@@ -919,7 +1000,7 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         new_agent, info = self.replace(_infer_cache=None)._update_jit(
             agent.replace(_infer_cache=None), batch, utd_ratio, actor_batch, sub_actor_batch, lambda_sub
         )
-        return new_agent.cache_infer_params(), info
+        return (new_agent.cache_infer_params() if refresh_infer_cache else new_agent), info
 
 
     @partial(jax.jit, static_argnames="utd_ratio")
@@ -991,4 +1072,51 @@ class EXPOLearner(AgentLearner, struct.PyTreeNode):
         critic_info = jax.tree_util.tree_map(lambda x: x[-1], critic_infos)
         if "critic_loss" in critic_infos:
             critic_info["mean_critic_loss"] = jnp.mean(critic_infos["critic_loss"])
+        for name in ("td_denoised_trajectories", "filter_valid_rows", "filter_skipped_updates"):
+            if name in critic_infos:
+                critic_info[name] = critic_infos[name].sum()
+        if "filter_critic_loss" in critic_infos:
+            valid_rows = critic_infos["filter_valid_rows"]
+            critic_info["filter_critic_loss"] = jnp.sum(critic_infos["filter_critic_loss"] * valid_rows) / jnp.maximum(valid_rows.sum(), 1)
+            steps = utd_ratio - critic_info["filter_skipped_updates"]
+            critic_info["filter_critic_grad_norm"] = critic_infos["filter_critic_grad_norm"].sum() / jnp.maximum(steps, 1)
+            for name in ("filter_q_selected_mean", "filter_q_pool_mean", "filter_q_pool_std"):
+                critic_info[name] = critic_infos[name].mean()
         return new_agent, {**actor_info, **critic_info}
+
+
+class FilteredEXPOLearner(EXPOLearner):
+    """The legacy learner retains its exact checkpoint tree when filtering is disabled."""
+    filter_critic: TrainState = struct.field(kw_only=True)
+    td_diagnostic_mode: Optional[str] = struct.field(pytree_node=False, default=None)
+    filter_N: int = struct.field(pytree_node=False, default=8)
+    filter_n_edit: int = struct.field(pytree_node=False, default=8)
+
+
+def _update_filter(state, batch, valid, key):
+    """Fit the base-action Q only where the replay window has a real successor."""
+    valid = valid.reshape(-1)
+    count = valid.sum()
+
+    def train(current):
+        def loss_fn(params):
+            # Terminal and truncated rows can point at the next episode's initial observation.
+            def valid_input(name):
+                return jnp.where(valid[:, None], batch[name], 0.)
+
+            values = current.apply_fn({"params": params}, valid_input("encoded_obs"),
+                                      valid_input("noise_flat"), True, p=valid_input("states"), rngs={"dropout": key})
+            target = jnp.where(valid, batch["q_target"], 0.)
+            residual = jnp.where(valid, values - target, 0.)
+            return jnp.sum(residual ** 2) / (values.shape[0] * count)
+
+        loss, grads = jax.value_and_grad(loss_fn)(current.params)
+        return current.apply_gradients(grads=grads), loss, optax.global_norm(grads)
+
+    def skip(current):
+        zero = jnp.zeros((), dtype=jnp.float32)
+        return current, zero, zero
+
+    state, loss, grad_norm = jax.lax.cond(count > 0, train, skip, state)
+    return state, dict(filter_critic_loss=loss, filter_critic_grad_norm=grad_norm,
+                       filter_valid_rows=count, filter_skipped_updates=(count == 0).astype(jnp.int32))

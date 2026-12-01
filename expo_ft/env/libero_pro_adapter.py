@@ -1,4 +1,5 @@
 """LIBERO-PRO v1 的单任务仿真与成功示范，供 OpenPI LIBERO 数据变换使用。"""
+import hashlib
 import inspect
 import json
 import math
@@ -7,8 +8,20 @@ import re
 
 import numpy as np
 
+from expo_ft.env.libero_gpu import record_renderer, render_options
+
 
 ORIGINAL_LIBERO_SUITES = {"libero_spatial", "libero_object", "libero_goal", "libero_10", "libero_90", "libero_100"}
+
+
+def episode_step_limit(task_config, split):
+    if split not in ("train", "test"):
+        raise ValueError("split 必须为 train 或 test")
+    key = "train_max_episode_steps" if split == "train" else "eval_max_episode_steps"
+    value = getattr(task_config, key, getattr(task_config, "max_episode_steps", None))
+    if type(value) is not int or value < 1:
+        raise ValueError(f"{key} 必须为正整数")
+    return value
 
 
 def _vector(value, length, name):
@@ -70,6 +83,10 @@ class LiberoProEnv:
         init_path = Path(get_libero_path("init_states")) / task.problem_folder / task.init_states_file
         if not self.bddl_path.is_file() or not init_path.is_file():
             raise FileNotFoundError(f"缺少 {self.suite} 的 BDDL 或对应初态：{self.bddl_path}、{init_path}")
+        for path, field in ((self.bddl_path, "bddl_sha256"), (init_path, "init_sha256")):
+            expected = getattr(task_config, field, None)
+            if expected is not None and hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                raise ValueError(f"{field} 校验不符：{path}")
         # 官方 .pruned_init 是 torch 保存的 numpy 数组，仅使用已信任的官方文件。
         options = {"weights_only": False} if "weights_only" in inspect.signature(torch.load).parameters else {}
         self._states = np.asarray(torch.load(init_path, map_location="cpu", **options))
@@ -81,7 +98,7 @@ class LiberoProEnv:
                 any(isinstance(i, bool) or not isinstance(i, (int, np.integer))
                     or i < 0 or i >= len(self._states) for i in self.init_ids)):
             raise ValueError(f"{self.suite} 的 {split} 初态索引非法或重复")
-        self.max_episode_steps = int(task_config.max_episode_steps)
+        self.max_episode_steps = episode_step_limit(task_config, split)
         self._settle_steps = int(task_config.settle_steps)
         if self.max_episode_steps < 1 or self._settle_steps < 0:
             raise ValueError("动作步数必须为正，静置步数须非负")
@@ -89,7 +106,13 @@ class LiberoProEnv:
             bddl_file_name=str(self.bddl_path), camera_heights=int(task_config.image_size),
             camera_widths=int(task_config.image_size), control_freq=int(task_config.control_hz),
             horizon=self.max_episode_steps + self._settle_steps + 1, ignore_done=True,
+            **render_options(task_config),
         )
+        try:
+            record_renderer(task_config, self._sim)
+        except BaseException:
+            self._sim.close()
+            raise
         # 原版评测和示范采用 registry 的 task.language。PRO 变体的主指令来自其 BDDL。
         self.main_command = (task.language if self.suite in ORIGINAL_LIBERO_SUITES
                              else self._sim.language_instruction).strip()

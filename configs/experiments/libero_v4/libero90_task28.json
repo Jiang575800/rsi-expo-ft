@@ -1,0 +1,88 @@
+{
+  "schema_version": 4,
+  "experiment_id": "libero90-task28-v4-seed42",
+  "code_base": "378e5dea1f64df1dbd77bd9161a4b37bb27a87a8",
+  "openpi_revision": "46407a41183b037313a383ff679683f2773b766d",
+  "task": {
+    "id": "libero90_task_28",
+    "task_id": 28,
+    "train_suite": "libero_90",
+    "test_suite": "libero_90",
+    "main_command": "close the top drawer of the cabinet",
+    "demo_path": "libero_90/KITCHEN_SCENE5_close_the_top_drawer_of_the_cabinet_demo.hdf5",
+    "demo_url": "https://huggingface.co/datasets/yifengzhu-hf/LIBERO-datasets/resolve/f13aa24a3da8c43c7225569f28c562979fa0e35a/libero_90/KITCHEN_SCENE5_close_the_top_drawer_of_the_cabinet_demo.hdf5",
+    "demo_sha256": "504b27586d2de6b663d1ad1cfd9519bee8761b7fdb568e1444e28158ea4667fe",
+    "demo_ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29],
+    "train_init_ids": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    "test_init_ids": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49],
+    "settle_steps": 10,
+    "train_max_episode_steps": 60,
+    "eval_max_episode_steps": 60
+  },
+  "seed": 42,
+  "fsdp_devices": 4,
+  "sft": {
+    "asset_id": "physical-intelligence/libero",
+    "base_config": "pi05_libero",
+    "source_experiment": "libero-pro-10-swap-task5-v3-r1-seed42",
+    "params_sha256": "acb885508bb7ece546ea790691e1ba2cc75e158c3c2d2b834fc8fac0936a9e40"
+  },
+  "online": {
+    "max_steps": 10000,
+    "update_type": "episode",
+    "batch_size": 64,
+    "utd_ratio": 20,
+    "sub_batch_size": 16,
+    "lambda_sub": 1.0,
+    "replan_steps": 5,
+    "actor_warmup_steps": 0,
+    "checkpoint_interval": 5200,
+    "eval_episodes": 30,
+    "publish_episodes": 1,
+    "warmup_complete_episodes": 10,
+    "step_interval": 40,
+    "timeout_target": "terminal_zero"
+  },
+  "td": {
+    "td_candidate_mode": "filtered_seed",
+    "filter_N": 8,
+    "filter_num_qs": 2,
+    "filter_temperature": 0.0,
+    "filter_n_edit": 8,
+    "filter_add_delayed_obs": false
+  },
+  "gpu": {
+    "render_backend": "egl",
+    "render_gpu": 1,
+    "infer_gpu": 0,
+    "physics": "native"
+  },
+  "teacher": {
+    "menu_audit_retries": 1,
+    "transport": "platform_proxy",
+    "decision_model": "gpt-6-luna",
+    "decision_endpoint": "/v1/decisions",
+    "responses_model": "gpt-6.2-astra",
+    "responses_endpoint": "/v1/responses"
+  },
+  "arms": {
+    "baseline": {
+      "decision": false,
+      "hindsight": false
+    },
+    "both": {
+      "decision": true,
+      "hindsight": true
+    }
+  },
+  "environment_provenance": {
+    "repository": "https://github.com/Lifelong-Robot-Learning/LIBERO",
+    "revision": "8f1084e3132a39270c3a13ebe37270a43ece2a01",
+    "bddl_url": "https://github.com/Lifelong-Robot-Learning/LIBERO/blob/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/libero/bddl_files/libero_90/KITCHEN_SCENE5_close_the_top_drawer_of_the_cabinet.bddl",
+    "bddl_sha256": "8a3a63e58724927992d314ce99b7308c4a80401d4f2bf832bbd6fb1b836b162f",
+    "init_url": "https://github.com/Lifelong-Robot-Learning/LIBERO/blob/8f1084e3132a39270c3a13ebe37270a43ece2a01/libero/libero/init_files/libero_90/KITCHEN_SCENE5_close_the_top_drawer_of_the_cabinet.pruned_init",
+    "init_sha256": "b759e1144bb89dc713a9f4dec8aef3382f7d246e65c476355a1df61acf3b9bfd",
+    "demonstration_suite": "libero_90",
+    "rollout_suite": "libero_90"
+  }
+}

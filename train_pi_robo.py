@@ -40,6 +40,10 @@ FLAGS = flags.FLAGS
 
 flags.DEFINE_string("libero_manifest", None, "Joint LIBERO-PRO training/test tasks and demonstration paths.")
 flags.DEFINE_bool("libero_experiment_v3", False, "Use the single-task LIBERO experiment v3 protocol.")
+flags.DEFINE_bool("libero_experiment_v4", False, "Use the synchronous fourth-version LIBERO protocol.")
+flags.DEFINE_integer("warmup_complete_episodes", 10, "V4 complete collection episodes before learning.")
+flags.DEFINE_enum("timeout_target", "terminal_zero", ["terminal_zero", "legacy_skip"],
+                  "V4 critic treatment of a complete task timeout.")
 flags.DEFINE_bool("decision_enabled", False, "Consult the menu teacher every five completed blocks.")
 flags.DEFINE_bool("hindsight_enabled", False, "Relabel sealed LIBERO episodes and train with auxiliary BC.")
 flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update count for matched runs (0 = unlimited).")
@@ -110,10 +114,10 @@ def main(_):
         )
     libero = FLAGS.config_task.env_type == "libero_pro"
     if (FLAGS.decision_enabled or FLAGS.hindsight_enabled or FLAGS.libero_manifest or FLAGS.libero_eval_only
-            or FLAGS.libero_sft_only or FLAGS.libero_experiment_v3) and not libero:
+            or FLAGS.libero_sft_only or FLAGS.libero_experiment_v3 or FLAGS.libero_experiment_v4) and not libero:
         raise ValueError("Select --config_task=configs/task/libero_pro.py for the LIBERO extensions")
     if libero:
-        from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training, validate_v3_run
+        from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training, validate_v3_run, validate_v4_run
         if FLAGS.libero_sft_only and (FLAGS.resume or FLAGS.libero_eval_only or FLAGS.decision_enabled or FLAGS.hindsight_enabled):
             raise ValueError("Use --libero_sft_only for a fresh, teacher-free SFT evaluation")
         if FLAGS.libero_eval_only and not FLAGS.resume:
@@ -132,12 +136,16 @@ def main(_):
         if FLAGS.hindsight_enabled and FLAGS.lambda_sub:
             if FLAGS.sub_batch_size < 1 or FLAGS.sub_batch_size % jax.device_count():
                 raise ValueError("sub_batch_size must be positive and divide evenly across training devices")
-            if not FLAGS.libero_experiment_v3 and FLAGS.sub_batch_size >= FLAGS.batch_size:
+            if not (FLAGS.libero_experiment_v3 or FLAGS.libero_experiment_v4) and FLAGS.sub_batch_size >= FLAGS.batch_size:
                 raise ValueError("Mixed batches require sub_batch_size < batch_size")
         if FLAGS.resume and not FLAGS.libero_eval_only and not FLAGS.checkpoint_buffer:
             raise ValueError("Resume training with --checkpoint_buffer and the matching saved replay")
         tasks = read_tasks(FLAGS.libero_manifest, FLAGS.config_task.to_dict())
-        if FLAGS.libero_experiment_v3:
+        if FLAGS.libero_experiment_v3 and FLAGS.libero_experiment_v4:
+            raise ValueError("Select one LIBERO protocol version")
+        if FLAGS.libero_experiment_v4:
+            validate_v4_run(FLAGS, tasks)
+        elif FLAGS.libero_experiment_v3:
             validate_v3_run(FLAGS, tasks)
     set_compilation_cache_dir(f"sync-{FLAGS.config.model_cls}")
 
@@ -245,6 +253,11 @@ def main(_):
         queue_size=1 if libero else 3,
     )
 
+    if FLAGS.libero_experiment_v4:
+        agent_kwargs["defer_initial_infer_cache"] = True
+        if not eval_only:
+            replay_buffer.enable_v4_audit()
+
     example_buffer = replay_buffer if libero and FLAGS.offline_ratio == 0 else offline_replay_buffer
     critic_example = {
         _critic_key_to_storage(k): example_buffer.dataset_dict[_critic_key_to_storage(k)][0][np.newaxis]
@@ -283,7 +296,7 @@ def main(_):
     start_step = 0
     if resuming:
         agent = restore_checkpoint(checkpoint_manager, agent)
-        if hasattr(agent, "cache_infer_params"):
+        if not FLAGS.libero_experiment_v4 and hasattr(agent, "cache_infer_params"):
             agent = agent.cache_infer_params()
         steps = tuple(checkpoint_manager.all_steps())
         latest_step = max(steps) if steps else None

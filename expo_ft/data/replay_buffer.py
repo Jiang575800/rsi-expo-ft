@@ -187,6 +187,7 @@ class PiReplayBuffer(Dataset):
             dataset_dict["rsi_task_id"] = np.zeros(capacity, dtype=np.int32)
         super().__init__(dataset_dict)
 
+        self._v4_demo_count = None
         self._size = 0
         self._capacity = capacity
         self._insert_index = 0
@@ -451,6 +452,31 @@ class PiReplayBuffer(Dataset):
             self._stage[key] = out
         return _take_rows(arr, indices, out=out)
 
+    def enable_v4_audit(self):
+        """训练开始前登记示范区间。第四版在同一缓冲区保留全部示范与在线转移。"""
+        self._v4_demo_count = len(self)
+        self.v4_draw_counts = {}
+
+    def v4_pool_counts(self):
+        # 与 success_only 实际的起点范围相同，包含原有 BC 的末端填充约定。
+        upper = max(0, len(self) - self._replan_steps)
+        marks = self.dataset_dict["is_success"][:upper]
+        return dict(demo_bc_eligible_starts=int(marks[:self._v4_demo_count].sum()),
+                    online_bc_eligible_starts=int(marks[self._v4_demo_count:].sum()))
+
+    def _audit_v4_draw(self, indices, batch, success_only):
+        demo = np.asarray(indices) < self._v4_demo_count
+        if success_only:
+            self.v4_draw_counts["demo_bc_draws"] = int(demo.sum())
+            self.v4_draw_counts["online_bc_draws"] = int((~demo).sum())
+            return
+        valid = batch["valids"] > 0
+        positive = valid & (batch["rewards"] > 0)
+        zero_end = valid & (batch["masks"] == 0) & (batch["rewards"] == 0)
+        self.v4_draw_counts.update(demo_positive_q_draws=int((positive & demo).sum()),
+                                   online_positive_q_draws=int((positive & ~demo).sum()),
+                                   online_zero_terminal_q_draws=int((zero_end & ~demo).sum()))
+
     def sample_jax(self, batch_size: int, keys=None, data_sharding=None,
                        hil_only: bool = False, success_only: bool = False):
         n_step = self._replan_steps  # critic reward window: one executed chunk
@@ -568,6 +594,9 @@ class PiReplayBuffer(Dataset):
                 _idx = (indices - j) % self._capacity
                 _cross |= np.asarray(self.dataset_dict["dones"][_idx]) > 0.5
             jax_dataset_dict["valids"] = jax_dataset_dict["valids"] * (1.0 - _cross.astype(np.float32))
+
+        if self._v4_demo_count is not None:
+            self._audit_v4_draw(indices, jax_dataset_dict, success_only)
 
         def to_jax_array(x):
             """Recursively convert numpy arrays to JAX arrays, handling nested dicts."""

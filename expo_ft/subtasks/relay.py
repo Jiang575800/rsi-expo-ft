@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ._storage import digest, locked, read_json, write_json
 from .budget import BudgetError, BudgetExceeded
+from .platform_proxy import BeforeSubmission
 from .teacher import (
     ASTRA_MODELS,
     BUDGET_MODEL,
@@ -188,13 +189,7 @@ def _read_reply(queue, path, identity, operation, *, require_live=False):
         raise
 
 
-def queue_request(operation, content, schema, *, require_live=False):
-    try:
-        queue = queue_directory(os.environ.get("RSI_TEACHER_QUEUE"))
-    except ValueError as exc:
-        if require_live:
-            raise ConnectionError("第三版教师队列路径无效") from exc
-        raise
+def request_payload(operation, content, schema):
     payload = {"operation": operation, "content": content, "schema": schema}
     if operation == "decision":
         # API 和模型进入摘要；旧版中继的字段白名单会拒绝该请求。
@@ -204,6 +199,17 @@ def queue_request(operation, content, schema, *, require_live=False):
         if model != MODEL:
             payload["model"] = model
     validate_payload(payload)
+    return payload
+
+
+def queue_request(operation, content, schema, *, require_live=False):
+    try:
+        queue = queue_directory(os.environ.get("RSI_TEACHER_QUEUE"))
+    except ValueError as exc:
+        if require_live:
+            raise ConnectionError("第三版教师队列路径无效") from exc
+        raise
+    payload = request_payload(operation, content, schema)
     identity = digest(payload)
     req = queue / "requests" / (identity + ".json.gz")
     reply = queue / "responses" / (identity + ".json")
@@ -243,7 +249,7 @@ def queue_request(operation, content, schema, *, require_live=False):
     return _read_reply(queue, reply, identity, operation, require_live=require_live)
 
 
-def process_one(identity, envelope, journal, request_api, budget):
+def process_one(identity, envelope, journal, request_api, budget, *, retry_unsubmitted=False):
     if not re.fullmatch(r"[0-9a-f]{64}", identity) or set(envelope) != {"payload", "expires"}:
         raise ValueError("无效的教师请求")
     payload = envelope["payload"]
@@ -288,8 +294,13 @@ def process_one(identity, envelope, journal, request_api, budget):
                     reply.update(DECISION_BACKEND)
             except BudgetExceeded:
                 reply = {"id": identity, "error": "exhausted"}
-            except AstraInputCountError:
-                reply = {"id": identity, "error": "input_count"}
+            except (BeforeSubmission, AstraInputCountError) as error:
+                if retry_unsubmitted:
+                    # 平台客户端仅在确认付费 POST 尚未提交时抛出这两个异常。
+                    attempt.unlink()
+                    raise
+                reply = {"id": identity, "error": "input_count" if isinstance(error, AstraInputCountError)
+                         else "unreconciled"}
             except BudgetError:
                 # 模型/层级校验可在生成后失败；有本次未结预留时保留核账路径。
                 try:
