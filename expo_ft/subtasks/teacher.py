@@ -577,17 +577,23 @@ class Teacher:
         write_json(path, trace)
         return menu
 
-    def _build_reviewed_menu(self, main_command, schema, prompt, cache_path):
+    def _build_reviewed_menu(self, main_command, schema, prompt, cache_path, *, fixed_candidate=None):
         trace_path = self.menu_dir / "audits" / cache_path.name
         metadata = {"protocol": self.review_protocol, "main_command": main_command, "model": self.model}
         if trace_path.is_file():
             trace = read_json(trace_path)
             if any(trace.get(key) != value for key, value in metadata.items()):
                 raise ValueError("菜单审核归档与本次任务不匹配")
+            if fixed_candidate is not None and trace.get("fixed_candidate") != fixed_candidate:
+                raise ValueError("现有审核归档与指定的子命令不符")
+            fixed_candidate = trace.get("fixed_candidate")
             if trace["status"] == "approved":
                 return trace["approved_menu"]
             if trace["status"] == "rejected" or not self._durable_requests:
                 raise ValueError("已有未通过或中断的菜单审核，请检查归档")
+        elif fixed_candidate is not None:
+            trace = {**metadata, "attempts": [{"phase": "initial", "candidate": fixed_candidate}],
+                     "fixed_candidate": fixed_candidate}
         else:
             attempts = self._archived_menu_rejection(main_command) or [{"phase": "initial"}]
             trace = {**metadata, "attempts": attempts}
@@ -599,6 +605,8 @@ class Teacher:
             menu = self._menu_review_attempt(main_command, schema, prompt, first, trace, trace_path)
             last = first
             if first["outcome"] != "approved":
+                if fixed_candidate is not None and first["outcome"] != "incomplete":
+                    raise ValueError(f"指定的子命令未通过语义审核：{first['reason']}")
                 if len(attempts) == 1:
                     if first["outcome"] == "incomplete":
                         attempts.append({"phase": "recheck", "candidate": first["candidate"]})
@@ -640,16 +648,26 @@ class Teacher:
         write_json(trace_path, trace)
         return record
 
-    def build_menu(self, main_command):
+    def build_menu(self, main_command, *, fixed_candidate=None):
         if not isinstance(main_command, str) or not main_command.strip():
             raise ValueError("The main command must be nonempty text")
         reviewed = self.reviewed_menu
         contract = self.menu_contract
+        expected = None
+        if fixed_candidate is not None:
+            if contract != _V4_MENU_CONTRACT:
+                raise ValueError("指定子命令需要使用第四版菜单协议")
+            expected = _parse_menu(main_command, fixed_candidate)
+            if error := _v4_menu_error(expected):
+                raise ValueError(f"指定子命令无效：{error}")
         key = digest([contract, self.model, main_command]) if reviewed else digest(main_command)
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
-                return _frozen_menu(read_json(path), main_command, self.model if reviewed else None, contract=contract)
+                menu = _frozen_menu(read_json(path), main_command, self.model if reviewed else None, contract=contract)
+                if expected is not None and list(menu.items()) != list(expected.items()):
+                    raise ValueError("本次已保存的菜单与指定的子命令不符")
+                return menu
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
             prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
                       "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
@@ -666,7 +684,7 @@ class Teacher:
                 if contract == _V4_MENU_CONTRACT:
                     prompt += _V4_DECOMPOSITION + "\n"
                 prompt += json.dumps({"main": main_command}, ensure_ascii=False)
-                record = self._build_reviewed_menu(main_command, schema, prompt, path)
+                record = self._build_reviewed_menu(main_command, schema, prompt, path, fixed_candidate=fixed_candidate)
                 menu = _frozen_menu(record, main_command, self.model, contract=contract)
             else:
                 menu = _parse_menu(main_command, self.request("menu", [_text(prompt)], schema))

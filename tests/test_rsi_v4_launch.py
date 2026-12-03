@@ -91,19 +91,19 @@ def test_baseline_needs_no_proxy_and_reuses_completion(tmp_path, monkeypatch):
         run.run_stage("both", tmp_path, manifest, resume=False)
 
 
-def stub_teacher(monkeypatch, commands):
+def stub_teacher(monkeypatch, commands, *, fixed=False):
     from expo_ft.subtasks import Teacher
 
-    replies = iter([
-        {"subtasks": [dict(subtask_id=key, instruction=value) for key, value in commands.items()]},
-        dict(complete=True, reason="Separate stages.", checks=[
-            dict(subtask_id=key, preserved=True, reason="Verified.") for key in commands
-        ]),
+    candidate = {"subtasks": [dict(subtask_id=key, instruction=value) for key, value in commands.items()]}
+    audit = dict(complete=True, reason="Separate stages.", checks=[
+        dict(subtask_id=key, preserved=True, reason="Verified.") for key in commands
     ])
+    replies = iter([audit] if fixed else [candidate, audit])
     def fake_teacher(*args, **kwargs):
         return Teacher(*args, **kwargs, request=lambda *unused: next(replies))
 
     monkeypatch.setattr("expo_ft.subtasks.Teacher", fake_teacher)
+    return candidate
 
 
 def test_both_previews_then_requires_exact_menu_approval(tmp_path, monkeypatch, capsys):
@@ -276,11 +276,13 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
         write_evaluation(output, expected_task, arm, gate_successes if arm == "sft-eval" else 0)
 
     monkeypatch.setattr(run.subprocess, "run", train)
-    stub_teacher(monkeypatch, {
+    candidate = stub_teacher(monkeypatch, {
         "PREP": "First action stage for the mocked menu.",
         "FINISH": "Do the rest from the intermediate state.",
-    })
-    launch(name, "all", output, "--render-gpu", 0)
+    }, fixed=True)
+    candidate_path = tmp_path / "candidate.json"
+    candidate_path.write_text(json.dumps(candidate))
+    launch(name, "all", output, "--render-gpu", 0, "--menu-candidate", candidate_path)
     assert stages == ["sft", "sft-eval", "baseline"]
     assert not (output / "both.complete.json").exists()
     review = json.loads((output / "runs/both/menu-review.json").read_text())

@@ -221,7 +221,7 @@ def sft_gate_result(result, manifest):
                 passed=gate["min_successes"] <= successes <= gate["max_successes"])
 
 
-def preview_both_menu(stage_dir, task, teacher_config):
+def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
     from expo_ft.subtasks import Teacher
     from expo_ft.subtasks.teacher import v4_menu_review
 
@@ -232,7 +232,7 @@ def preview_both_menu(stage_dir, task, teacher_config):
         teacher = Teacher(stage_dir, model=model, menu_dir=stage_dir / "menus",
                           transport=teacher_config["transport"], v4_menu=True)
         try:
-            teacher.build_menu(task["main_command"])
+            teacher.build_menu(task["main_command"], fixed_candidate=fixed_candidate)
         finally:
             teacher.close()
     finally:
@@ -250,7 +250,7 @@ def preview_both_menu(stage_dir, task, teacher_config):
     print("\n".join(lines), flush=True)
 
 
-def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=None):
+def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=None, fixed_candidate=None):
     spec = manifest["experiment"]
     stage_dir = output / "runs" / stage
     result = stage_dir / ("sft-evaluation.json" if stage == "sft-eval" else "evaluation.json")
@@ -274,7 +274,7 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=No
             if not env.get("RSI_TEACHER_PROXY") or not env.get("RSI_TEACHER_BUDGET"):
                 raise ValueError("双开需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
             if menu_approval is None:
-                preview_both_menu(stage_dir, spec["task"], spec["teacher"])
+                preview_both_menu(stage_dir, spec["task"], spec["teacher"], fixed_candidate=fixed_candidate)
                 return None
             from expo_ft.subtasks.teacher import require_v4_menu_approval
 
@@ -305,7 +305,9 @@ def main():
     parser.add_argument("--openpi-root", type=Path, default=ROOT / "expo_ft/agents/vla/openpi")
     parser.add_argument("--render-gpu", type=int, choices=range(5), help="EGL 渲染卡的可见序号，写入本次不可变清单")
     parser.add_argument("--resume", action="store_true", help="从所选在线组自己的断点与回放恢复")
-    parser.add_argument("--approve-menu", help="人工确认过的双开菜单摘要，从待审核输出取得")
+    menu_options = parser.add_mutually_exclusive_group()
+    menu_options.add_argument("--approve-menu", help="人工确认过的双开菜单摘要，从待审核输出取得")
+    menu_options.add_argument("--menu-candidate", type=Path, help="预览所用的固定子命令 JSON，原文提交审核")
     args = parser.parse_args()
     config, output = args.config.resolve(), args.output.resolve()
     spec = load_config(config)
@@ -313,8 +315,13 @@ def main():
         spec["gpu"]["render_gpu"] = args.render_gpu
     if args.resume and args.stage not in ARMS:
         parser.error("--resume 须指定一个在线组")
-    if args.approve_menu is not None and args.stage not in ("both", "all"):
-        parser.error("--approve-menu 只用于包含双开的阶段")
+    if (args.approve_menu is not None or args.menu_candidate is not None) and args.stage not in ("both", "all"):
+        parser.error("菜单选项只用于包含双开的阶段")
+    fixed_candidate = None
+    if args.menu_candidate is not None:
+        fixed_candidate = json.loads(args.menu_candidate.read_text(encoding="utf-8"))
+        if not isinstance(fixed_candidate, dict):
+            parser.error("--menu-candidate 需要包含 subtasks 的 JSON 对象")
     if args.stage == "check":
         commands = build_commands(spec, output, args.sft_params or final_sft_params(spec, output),
                                   args.official_checkpoint or Path("<官方pi05_libero目录>"))
@@ -349,7 +356,7 @@ def main():
         print(score, flush=True)
         for stage in ARMS if args.stage == "all" else (args.stage,):
             if run_stage(stage, output, manifest, args.resume, lock_fd=lock.fileno(),
-                         menu_approval=args.approve_menu) is None:
+                         menu_approval=args.approve_menu, fixed_candidate=fixed_candidate) is None:
                 return
         record_paired_result(output, spec["task"])
 

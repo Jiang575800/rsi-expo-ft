@@ -106,6 +106,28 @@ def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, fir
     assert trace["attempts"][1]["phase"] == "revision"
 
 
+@pytest.mark.parametrize("approved", [True, False])
+def test_v4_reviews_an_operator_menu_without_generating_replacement(tmp_path, approved):
+    calls = []
+
+    def respond(operation, content, schema):
+        calls.append(content[0]["text"])
+        return audit(approved)
+
+    teacher = Teacher(tmp_path, model=MODEL, v4_menu=True, request=respond)
+    fixed = candidate(COMMANDS)
+    if approved:
+        assert list(teacher.build_menu(MAIN, fixed_candidate=fixed).items()) == list(MENU.items())
+        with pytest.raises(ValueError, match="指定"):
+            teacher.build_menu(MAIN, fixed_candidate=candidate(dict(reversed(list(COMMANDS.items())))))
+    else:
+        with pytest.raises(ValueError, match="指定"):
+            teacher.build_menu(MAIN, fixed_candidate=fixed)
+        assert not list(teacher.menu_dir.glob("*.json"))
+    assert len(calls) == 1
+    assert "独立审核" in calls[0] and all(command in calls[0] for command in COMMANDS.values())
+
+
 LOSSY = {**COMMANDS, "PLACE": "Put the small red cup in front of the tall yellow box."}
 INCOMPLETE = {**audit(), "checks": audit()["checks"][:1]}
 
