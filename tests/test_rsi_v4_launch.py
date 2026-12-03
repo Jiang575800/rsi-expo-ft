@@ -110,8 +110,8 @@ def test_both_previews_then_requires_exact_menu_approval(tmp_path, monkeypatch, 
     spec = run.load_config(CONFIGS / "libero90_task28.json")
     main = spec["task"]["main_command"]
     commands = {
-        "Z_ALIGN": "Align the gripper with the front of the cabinet's top drawer.",
-        "A_PUSH": "From the aligned position, push the cabinet's top drawer inward until flush.",
+        "Z_ALIGN": "move the gripper in front of the top drawer of the cabinet",
+        "A_PUSH": "push the top drawer of the cabinet closed",
     }
     stub_teacher(monkeypatch, commands)
     monkeypatch.setenv("RSI_TEACHER_PROXY", "http://127.0.0.1:8080")

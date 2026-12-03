@@ -34,19 +34,21 @@ ASTRA_62_MODEL = "gpt-6.2-astra"
 ASTRA_MODELS = (ASTRA_MODEL, ASTRA_62_MODEL)
 _V3_MENU_CONTRACT = "rsi-v3-menu-1"
 _V3_REVIEW_PROTOCOL = "rsi-v3-menu-retry-1"
-_V4_MENU_CONTRACT = "rsi-v4-menu-1"
-_V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-1"
+_V4_MENU_CONTRACT = "rsi-v4-menu-2"
+_V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-2"
 _V4_DECOMPOSITION = (
     "为回合内教师规划至少两个依次可选、可执行且结束状态可见的不同动作阶段。"
     "按机器人会实际执行的顺序列出；至少有一个完成后主任务仍未完成的中间状态。"
-    "前段可以是针对指定对象的对准、获得可用接触或抓稳，后段从这个明确的状态继续。"
-    "用独立英文祈使句写清动作、目标和可见的结束状态；每条都写明对象身份，避免依赖上一条的代词。"
-    "最后一步可以达到主任务目标，但须写明已经具备的前置状态与尚需执行的动作。"
-    "禁止复述主命令及其同义改写，禁止给相同动作换名、任意切成多次重复推进，或为了凑数添加复位、"
-    "等待、撤手等主任务不需要的动作。不要编造场景物件、夹爪能力、距离、角度或仿真阈值。"
-    "例：关闭柜子顶层抽屉可先让夹爪对准同一顶层抽屉的正面、进入可推位置，"
-    "再从该对准位置推入抽屉直到面板看起来与柜体齐平；单独写“Close the top drawer of the cabinet”只是复述。"
-    "如果无法给出有证据可判的不同阶段，返回空列表。"
+    "每条 instruction 会原样传给 π₀.₅。采用 LIBERO 风格的短英文祈使句，"
+    "每句表达一个动作，优先用 move、pick up、put、push、open、close 等常用动词。"
+    "保留原任务区分物体和位置所需的词，避免代词，能沿用主命令的词就沿用。"
+    "阶段的起始条件和详细视觉判据留给审核说明；指令中仅保留必要的对象、地点或简短目标状态。"
+    "最后一步可以实现主任务结果，但需要说清机器人接下来要做的具体动作。"
+    "例如主命令 close the top drawer of the cabinet，候选可写 "
+    "move the gripper in front of the top drawer of the cabinet，"
+    "接着写 push the top drawer of the cabinet closed。"
+    "禁止复述主命令及其同义改写、重复同一动作或为凑数添加等待、复位、撤手等动作。"
+    "不要编造场景物件、夹爪能力、距离、角度或仿真阈值。如果无法给出有证据可判的不同阶段，返回空列表。"
 )
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
@@ -512,7 +514,9 @@ class Teacher:
         )
         if self.menu_contract == _V4_MENU_CONTRACT:
             prompt += (
-                "额外核对拆分是否给在线选令提供不同的下一步动作。逐项在 reason 中写出阶段所需的起始状态及可见终点。"
+                "核对子命令是否是 LIBERO 风格的单条英文短动作句。若包含不必要的专业术语、"
+                "执行条件从句、测量判据或多个动作，判该项 preserved=false，并说明需要简化之处。"
+                "动作句可保留必要的目标状态，如 closed。逐项在 reason 中写出阶段所需的起始状态及可见终点。"
                 "列出至少一个已完成子命令而主任务仍未完成的中间状态。逐项反问该条是否只是主命令的同义改写，"
                 "是否重复别条动作，或把阶段起点移回整个任务开头。最后一项可达到主任务终点，但须从已明确的前置状态完成剩余动作。"
                 "若少于两条、无可见中间状态、整组凑数，或任一项是复述、不可执行或虚构的动作，判 complete=false，"

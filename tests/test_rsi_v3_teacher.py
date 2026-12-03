@@ -59,8 +59,8 @@ def test_menu_has_an_independent_audit_and_only_reuses_approved_cache(tmp_path):
 def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, first_commands):
     main = "close the top drawer of the cabinet"
     expected = {
-        "ALIGN": "Align the gripper with the front of the cabinet's top drawer.",
-        "PUSH": "From that aligned position, push the cabinet's top drawer inward until flush.",
+        "ALIGN": "move the gripper in front of the top drawer of the cabinet",
+        "PUSH": "push the top drawer of the cabinet closed",
     }
 
     def approve(commands):
@@ -75,14 +75,19 @@ def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, fir
         calls.append(content[0]["text"])
         return next(replies)
 
-    # A version-three receipt for the same task must never bypass the new review.
-    previous = Teacher(tmp_path, model=MODEL, v3_horizon=10, request=lambda *args: None)
-    old_menu = {"MAIN": main, **first_commands}
-    old_key = relay.digest(["rsi-v3-menu-1", MODEL, main])
-    relay.write_json(previous.menu_dir / (old_key + ".json"), dict(
-        contract="rsi-v3-menu-1", model=MODEL, menu=old_menu, version=relay.digest(old_menu),
-        subtask_order=list(first_commands), audit=approve(first_commands),
-    ))
+    # Previously approved verbose menus must be regenerated with the new prompt.
+    previous = {
+        "ALIGN": "Move the gripper into a pushing position in front of the cabinet's top drawer.",
+        "PUSH": "From the aligned position, push the cabinet's top drawer inward until the front is flush.",
+    }
+    teacher_dir = tmp_path / "teacher" / "menus"
+    old_menu = {"MAIN": main, **previous}
+    for contract in ("rsi-v3-menu-1", "rsi-v4-menu-1"):
+        old_key = relay.digest([contract, MODEL, main])
+        relay.write_json(teacher_dir / (old_key + ".json"), dict(
+            contract=contract, model=MODEL, menu=old_menu, version=relay.digest(old_menu),
+            subtask_order=list(previous), audit=approve(previous),
+        ))
     teacher = Teacher(tmp_path, model=MODEL, v4_menu=True, request=respond)
     assert teacher.build_menu(main) == {"MAIN": main, **expected}
     assert teacher.build_menu(main) == {"MAIN": main, **expected}
@@ -90,6 +95,12 @@ def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, fir
     assert "至少两" in calls[0] and "可见" in calls[0]
     assert "同义" in calls[1] and "中间状态" in calls[1]
     assert "本地校验" in calls[2]
+    for prompt in (calls[0], calls[2]):
+        assert "原样传给 π₀.₅" in prompt and "LIBERO 风格" in prompt
+        assert "起始条件和详细视觉判据" in prompt
+        assert expected["ALIGN"] in prompt and expected["PUSH"] in prompt
+    for prompt in (calls[1], calls[3]):
+        assert "短动作句" in prompt and "可见终点" in prompt
     trace = menu_trace(teacher)
     assert trace["attempts"][0]["outcome"] == "semantic_rejection"
     assert trace["attempts"][1]["phase"] == "revision"
