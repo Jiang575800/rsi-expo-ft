@@ -7,6 +7,21 @@ from expo_ft.env.libero_pro_adapter import episode_step_limit
 from expo_ft.libero_driver import collect_episode, settle_v4_episode
 
 
+def test_teacher_training_rejects_direct_entry_without_menu_approval(tmp_path, monkeypatch):
+    import sys
+    from expo_ft import libero_driver as driver
+
+    monkeypatch.setitem(sys.modules, "jax", SimpleNamespace())
+    monkeypatch.delenv("RSI_V4_MENU_APPROVAL", raising=False)
+    flags = SimpleNamespace(libero_experiment_v4=True, libero_eval_only=False, checkpoint_buffer=False,
+                            config=SimpleNamespace(td_candidate_mode="filtered_seed"),
+                            decision_enabled=True, hindsight_enabled=True)
+    task = SimpleNamespace(main_command="close the top drawer of the cabinet")
+    with pytest.raises(ValueError, match="确认"):
+        driver.run_training(flags, [task], None, None, None, None, tmp_path, 0)
+    assert not list(tmp_path.iterdir())
+
+
 def test_split_time_limits_and_legacy_fallback():
     task = SimpleNamespace(train_max_episode_steps=60, eval_max_episode_steps=400)
     assert episode_step_limit(task, "train") == 60

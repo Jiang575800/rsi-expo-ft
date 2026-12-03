@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import logging
+import os
 import shutil
 import time
 import uuid
@@ -387,7 +388,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     import jax
     from expo_ft.env.libero_pro_adapter import LiberoProEnv, episode_step_limit
     from expo_ft.subtasks import EpisodeArchive, Teacher
-    from expo_ft.subtasks.teacher import DECISION_API, DECISION_MODEL
+    from expo_ft.subtasks.teacher import DECISION_API, DECISION_MODEL, require_v4_menu_approval
 
     if flags.checkpoint_buffer:
         from expo_ft.data.replay_buffer import save_replay_buffer_transition
@@ -419,6 +420,12 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             result["performance"] = performance
         write_json(out / "sft-evaluation.json", result)
         return
+    enabled = flags.decision_enabled or flags.hindsight_enabled
+    approved_menu = None
+    menu_approval = os.environ.get("RSI_V4_MENU_APPROVAL")
+    if experiment_v4 and enabled and not flags.libero_eval_only:
+        approved_menu = require_v4_menu_approval(out, tasks[0].main_command, menu_approval)
+
     resume_file = out / f"host-{start_step}.json"
     identity = hashlib.sha256(Path(flags.libero_manifest).read_bytes()).hexdigest()
     # Match update regime, task ordering, and SFT initialization when resuming.
@@ -453,6 +460,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
         settings.update(experiment_version=3, pi05_lora=getattr(flags.config, "pi05_lora", False))
     decision_interval_blocks = 5
     if experiment_v4:
+        if approved_menu is not None:
+            settings["teacher_menu_approval"] = menu_approval
         if flags.decision_enabled and episode_step_limit(tasks[0].config, "train") == 60:
             decision_interval_blocks = 2
             settings["decision_interval_blocks"] = decision_interval_blocks
@@ -560,21 +569,19 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             out / "sft-baseline.json",
             evaluate(agent, tasks, 1, flags.seed, flags.replan_steps, "train", sft_only=True),
         )
-    enabled = flags.decision_enabled or flags.hindsight_enabled
     if enabled and single_task:
         from expo_ft.subtasks.teacher import ASTRA_62_MODEL
 
-        transport = {"transport": "platform_proxy"} if experiment_v4 else {}
+        transport = {"transport": "platform_proxy", "v4_menu": True} if experiment_v4 else {}
         teacher = Teacher(root=out, model=ASTRA_62_MODEL, v3_horizon=agent.action_horizon, **transport)
     else:
         teacher = Teacher(root=out) if enabled else None
     menus, archives = [], []
     for i, task in enumerate(tasks):
-        try:
+        if approved_menu is not None:
+            menu = approved_menu
+        else:
             menu = teacher.build_menu(task.main_command) if enabled else {"MAIN": task.main_command}
-        finally:
-            if experiment_v4 and teacher is not None:
-                teacher.close()
         menus.append(menu)
         archive = (
             EpisodeArchive(

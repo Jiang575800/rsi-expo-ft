@@ -91,6 +91,73 @@ def test_baseline_needs_no_proxy_and_reuses_completion(tmp_path, monkeypatch):
         run.run_stage("both", tmp_path, manifest, resume=False)
 
 
+def stub_teacher(monkeypatch, commands):
+    from expo_ft.subtasks import Teacher
+
+    replies = iter([
+        {"subtasks": [dict(subtask_id=key, instruction=value) for key, value in commands.items()]},
+        dict(complete=True, reason="Separate stages.", checks=[
+            dict(subtask_id=key, preserved=True, reason="Verified.") for key in commands
+        ]),
+    ])
+    def fake_teacher(*args, **kwargs):
+        return Teacher(*args, **kwargs, request=lambda *unused: next(replies))
+
+    monkeypatch.setattr("expo_ft.subtasks.Teacher", fake_teacher)
+
+
+def test_both_previews_then_requires_exact_menu_approval(tmp_path, monkeypatch, capsys):
+    spec = run.load_config(CONFIGS / "libero90_task28.json")
+    main = spec["task"]["main_command"]
+    commands = {
+        "Z_ALIGN": "Align the gripper with the front of the cabinet's top drawer.",
+        "A_PUSH": "From the aligned position, push the cabinet's top drawer inward until flush.",
+    }
+    stub_teacher(monkeypatch, commands)
+    monkeypatch.setenv("RSI_TEACHER_PROXY", "http://127.0.0.1:8080")
+    monkeypatch.setenv("RSI_TEACHER_BUDGET", str(tmp_path / "budget.json"))
+    manifest = dict(experiment=spec, openpi_root=str(tmp_path), commands={"both": ["train"]})
+    stage_dir = tmp_path / "runs/both"
+    calls = []
+
+    def train(command, *, env, **unused):
+        from expo_ft.subtasks.teacher import require_v4_menu_approval
+
+        approval = env["RSI_V4_MENU_APPROVAL"]
+        assert require_v4_menu_approval(stage_dir, main, approval) == {"MAIN": main, **commands}
+        with pytest.raises(ValueError, match="确认"):
+            require_v4_menu_approval(stage_dir, main, None)
+        calls.append(command)
+        (stage_dir / "evaluation.json").write_text("{}")
+
+    monkeypatch.setattr(run.subprocess, "run", train)
+    assert run.run_stage("both", tmp_path, manifest, resume=False) is None
+    review = json.loads((stage_dir / "menu-review.json").read_text())
+    assert review["main_command"] == main
+    assert [row["subtask_id"] for row in review["subtasks"]] == list(commands)
+    preview = capsys.readouterr().out
+    assert main in preview and commands["Z_ALIGN"] in preview and commands["A_PUSH"] in preview
+    assert not calls and not (tmp_path / "both.complete.json").exists()
+
+    with pytest.raises(ValueError, match="确认"):
+        run.run_stage("both", tmp_path, manifest, resume=False, menu_approval="0" * 64)
+    assert run.run_stage("both", tmp_path, manifest, resume=True) is None
+    assert not calls
+
+    menu_path, = (stage_dir / "menus").glob("*.json")
+    original = menu_path.read_text()
+    edited = json.loads(original)
+    edited["subtask_order"].reverse()
+    menu_path.write_text(json.dumps(edited))
+    with pytest.raises(ValueError, match="确认"):
+        run.run_stage("both", tmp_path, manifest, resume=True, menu_approval=review["approval"])
+    assert not calls
+
+    menu_path.write_text(original)
+    run.run_stage("both", tmp_path, manifest, resume=True, menu_approval=review["approval"])
+    assert calls == [["train", "--resume"]]
+
+
 def test_paired_result_joins_test_states_and_checks_integrity(tmp_path):
     from scripts.libero_v4.paired import record_paired_result
     task = dict(id="test", main_command="move", test_init_ids=list(range(6)))
@@ -209,7 +276,15 @@ def test_all_trains_each_task_from_its_own_demos_and_shares_sft_between_arms(nam
         write_evaluation(output, expected_task, arm, gate_successes if arm == "sft-eval" else 0)
 
     monkeypatch.setattr(run.subprocess, "run", train)
+    stub_teacher(monkeypatch, {
+        "PREP": "First action stage for the mocked menu.",
+        "FINISH": "Do the rest from the intermediate state.",
+    })
     launch(name, "all", output, "--render-gpu", 0)
+    assert stages == ["sft", "sft-eval", "baseline"]
+    assert not (output / "both.complete.json").exists()
+    review = json.loads((output / "runs/both/menu-review.json").read_text())
+    launch(name, "both", output, "--render-gpu", 0, "--approve-menu", review["approval"])
     launch(name, "all", output, "--render-gpu", 0)
     assert stages == ["sft", "sft-eval", "baseline", "both"]
     assert (output / "paired-evaluation.json").is_file()

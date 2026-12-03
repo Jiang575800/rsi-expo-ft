@@ -34,6 +34,20 @@ ASTRA_62_MODEL = "gpt-6.2-astra"
 ASTRA_MODELS = (ASTRA_MODEL, ASTRA_62_MODEL)
 _V3_MENU_CONTRACT = "rsi-v3-menu-1"
 _V3_REVIEW_PROTOCOL = "rsi-v3-menu-retry-1"
+_V4_MENU_CONTRACT = "rsi-v4-menu-1"
+_V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-1"
+_V4_DECOMPOSITION = (
+    "为回合内教师规划至少两个依次可选、可执行且结束状态可见的不同动作阶段。"
+    "按机器人会实际执行的顺序列出；至少有一个完成后主任务仍未完成的中间状态。"
+    "前段可以是针对指定对象的对准、获得可用接触或抓稳，后段从这个明确的状态继续。"
+    "用独立英文祈使句写清动作、目标和可见的结束状态；每条都写明对象身份，避免依赖上一条的代词。"
+    "最后一步可以达到主任务目标，但须写明已经具备的前置状态与尚需执行的动作。"
+    "禁止复述主命令及其同义改写，禁止给相同动作换名、任意切成多次重复推进，或为了凑数添加复位、"
+    "等待、撤手等主任务不需要的动作。不要编造场景物件、夹爪能力、距离、角度或仿真阈值。"
+    "例：关闭柜子顶层抽屉可先让夹爪对准同一顶层抽屉的正面、进入可推位置，"
+    "再从该对准位置推入抽屉直到面板看起来与柜体齐平；单独写“Close the top drawer of the cabinet”只是复述。"
+    "如果无法给出有证据可判的不同阶段，返回空列表。"
+)
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
 _ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
@@ -173,17 +187,63 @@ def _audit_outcome(audit, subcommands):
     return "approved", reason, []
 
 
-def _frozen_menu(record, main_command, v3_model=None):
+def _v4_menu_error(menu):
+    subcommands = [command for key, command in menu.items() if key != "MAIN"]
+    if len(subcommands) < 2:
+        return "至少需要两条不同动作阶段的子命令"
+    normalized = [tuple(re.findall(r"[^\W_]+", text.casefold())) for text in subcommands]
+    main = tuple(re.findall(r"[^\W_]+", menu["MAIN"].casefold()))
+    if main in normalized:
+        return "子命令复述了主命令，须写明具体的阶段动作与结束状态"
+    if () in normalized or len(set(normalized)) != len(normalized):
+        return "子命令有无实义文本或重复动作文本"
+    return None
+
+
+def _frozen_menu(record, main_command, model=None, *, contract=_V3_MENU_CONTRACT):
     menu = record["menu"]
     if record.get("version") != digest(menu) or menu.get("MAIN") != main_command:
         raise ValueError("Cached task menu differs from its frozen version")
-    if v3_model is not None:
-        if record.get("contract") != _V3_MENU_CONTRACT or record.get("model") != v3_model:
-            raise ValueError("第三版菜单审核协议或模型不匹配")
+    if model is not None:
+        if record.get("contract") != contract or record.get("model") != model:
+            raise ValueError("菜单审核协议或模型不匹配")
         subcommands = {key: value for key, value in menu.items() if key != "MAIN"}
         if _audit_outcome(record.get("audit"), subcommands)[0] != "approved":
-            raise ValueError("缓存菜单未通过第三版语义审核")
+            raise ValueError("缓存菜单未通过语义审核")
+        if contract == _V4_MENU_CONTRACT:
+            if error := _v4_menu_error(menu):
+                raise ValueError(error)
+            order = record.get("subtask_order")
+            if not isinstance(order, list) or len(order) != len(subcommands) or set(order) != set(subcommands):
+                raise ValueError("缓存菜单缺少有效的子命令顺序")
+            return {"MAIN": main_command, **{key: subcommands[key] for key in order}}
     return menu
+
+
+def v4_menu_review(run_dir, main_command):
+    """Read the validated menu and construct what the operator will approve."""
+    key = digest([_V4_MENU_CONTRACT, ASTRA_62_MODEL, main_command])
+    record = read_json(run_dir / "menus" / (key + ".json"))
+    menu = _frozen_menu(record, main_command, ASTRA_62_MODEL, contract=_V4_MENU_CONTRACT)
+    review = {
+        "run_dir": str(run_dir.resolve()),
+        "contract": _V4_MENU_CONTRACT,
+        "model": ASTRA_62_MODEL,
+        "main_command": main_command,
+        "subtasks": _menu_entries({key: value for key, value in menu.items() if key != "MAIN"}),
+        "audit": record["audit"],
+    }
+    return dict(review, approval=digest(review))
+
+
+def require_v4_menu_approval(run_dir, main_command, approval):
+    path = run_dir / "menu-review.json"
+    if not approval or not path.is_file():
+        raise ValueError("双开需要先预览并确认主命令与子命令")
+    review = v4_menu_review(run_dir, main_command)
+    if approval != review["approval"] or read_json(path) != review:
+        raise ValueError("确认摘要与本次预览菜单不符，请核对后再启动双开")
+    return _parse_menu(main_command, {"subtasks": review["subtasks"]})
 
 
 def _panel(observation):
@@ -209,7 +269,7 @@ class Teacher:
     """Pass request(operation, content, schema) for deterministic local testing."""
 
     def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None, v3_horizon=None,
-                 transport=None):
+                 transport=None, v4_menu=False):
         self.root = Path(root) / "teacher"
         # Separate experiment arms may share the frozen task menus while keeping
         # their per-episode decisions, snapshots and failure receipts independent.
@@ -218,6 +278,11 @@ class Teacher:
         if v3_horizon is not None and (type(v3_horizon) is not int or v3_horizon < 1 or self.model != ASTRA_62_MODEL):
             raise ValueError("第三版教师需要正整数动作窗口长度和 gpt-6.2-astra")
         self.v3_horizon = v3_horizon
+        self.menu_contract = _V4_MENU_CONTRACT if v4_menu else _V3_MENU_CONTRACT
+        self.review_protocol = _V4_REVIEW_PROTOCOL if v4_menu else _V3_REVIEW_PROTOCOL
+        self.reviewed_menu = v3_horizon is not None or v4_menu
+        if v4_menu and self.model != ASTRA_62_MODEL:
+            raise ValueError("第四版菜单需要 gpt-6.2-astra")
         self.endpoint = endpoint or os.environ.get("RSI_TEACHER_ENDPOINT", _OPENAI_RESPONSES)
         _is_official_endpoint(self.endpoint)
         self._opener = urllib.request.build_opener(_NoRedirect())
@@ -244,10 +309,10 @@ class Teacher:
                 raise ValueError("未知教师传输模式")
             elif os.environ.get("RSI_TEACHER_QUEUE"):
                 from .relay import configured_model, queue_request
-                if self.v3_horizon is not None and configured_model() != self.model:
-                    raise ValueError("第三版需将 RSI_TEACHER_MODEL 设为 gpt-6.2-astra")
+                if self.reviewed_menu and configured_model() != self.model:
+                    raise ValueError("审核菜单需将 RSI_TEACHER_MODEL 设为 gpt-6.2-astra")
                 self._durable_requests = True
-                self.request = partial(queue_request, require_live=True) if self.v3_horizon is not None else queue_request
+                self.request = partial(queue_request, require_live=True) if self.reviewed_menu else queue_request
             elif os.environ.get("RSI_TEACHER_BUDGET"):
                 self.budget = Budget(os.environ["RSI_TEACHER_BUDGET"])
 
@@ -296,6 +361,12 @@ class Teacher:
                             "左图是固定相机，右图是腕部相机。要继续完整主任务时选 MAIN。",
             "choices": [{"value": label, "description": menu[label]} for label in sorted(menu)],
         }
+        if self.menu_contract == _V4_MENU_CONTRACT:
+            question["instructions"] += (
+                "用当前画面判断哪个阶段的前置状态已成立且结束状态尚未达到。"
+                "正在有效推进且尚未完成的阶段可以继续，当前已满足结束条件的阶段不要重复。"
+                "遇到证据不足或菜单阶段都不适用时选 MAIN。"
+            )
         payload = {"model": DECISION_MODEL, "input": [{"role": "user", "content": content}],
                    "questions": [question], "prompt_cache_options": {"mode": "explicit"}}
         # No cache breakpoints. Global Decisions charges input only, at double rate above 272K.
@@ -429,7 +500,7 @@ class Teacher:
             )),
         )
         prompt = (
-            f"协议 {_V3_MENU_CONTRACT}。你独立审核下列机器人主命令与候选子命令组。"
+            f"协议 {self.menu_contract}。你独立审核下列机器人主命令与候选子命令组。"
             "先从主命令提取各物体的身份、属性、初始方位、数量，以及目标位置、空间关系、"
             "先后依赖和应达成的结果。逐一检查每条子命令是否独立保留与其阶段相关的约束，"
             "是否引入对象替换、新要求、方位反转、歧义或主任务没有要求的动作。"
@@ -439,15 +510,23 @@ class Teacher:
             "若发现丢失、歧义或无法判断，标记该项 preserved=false 或整组 complete=false。"
             "组级 reason 简述已核对的条件或缺陷。只审核，不改写。\n"
         )
+        if self.menu_contract == _V4_MENU_CONTRACT:
+            prompt += (
+                "额外核对拆分是否给在线选令提供不同的下一步动作。逐项在 reason 中写出阶段所需的起始状态及可见终点。"
+                "列出至少一个已完成子命令而主任务仍未完成的中间状态。逐项反问该条是否只是主命令的同义改写，"
+                "是否重复别条动作，或把阶段起点移回整个任务开头。最后一项可达到主任务终点，但须从已明确的前置状态完成剩余动作。"
+                "若少于两条、无可见中间状态、整组凑数，或任一项是复述、不可执行或虚构的动作，判 complete=false，"
+                "并把对应条目标为 preserved=false。不得只因保留原任务语义就通过。\n"
+            )
         data = {"main": main_command, "subtasks": _menu_entries(subcommands)}
         if phase == "recheck":
             prompt += (
-                f"协议 {_V3_REVIEW_PROTOCOL}。上一次审核回执结构不完整。候选子命令保持原样。"
+                f"协议 {self.review_protocol}。上一次审核回执结构不完整。候选子命令保持原样。"
                 "重新独立审核完整候选，列出每个子命令的检查结果，特别核对上次缺少有效意见的编号。\n"
             )
             data["missing_subtask_ids"] = missing
         elif phase == "revision":
-            prompt += f"协议 {_V3_REVIEW_PROTOCOL}。独立审查修订后的完整候选和原始主命令。\n"
+            prompt += f"协议 {self.review_protocol}。独立审查修订后的完整候选和原始主命令。\n"
         return self.request("menu", [_text(prompt + json.dumps(data, ensure_ascii=False))], schema)
 
     def _archived_menu_rejection(self, main_command):
@@ -455,7 +534,7 @@ class Teacher:
         for path in sorted((self.menu_dir / "rejected").glob("*.json")):
             previous = read_json(path)
             if (previous.get("main_command"), previous.get("model"), previous.get("contract")) != (
-                main_command, self.model, _V3_MENU_CONTRACT,
+                main_command, self.model, self.menu_contract,
             ):
                 continue
             menu = previous["menu"]
@@ -472,9 +551,12 @@ class Teacher:
             attempt["candidate"] = self.request("menu", [_text(prompt)], schema)
             write_json(path, trace)
         menu = _parse_menu(main_command, attempt["candidate"])
-        if not 2 <= len(menu) <= 255:
-            raise ValueError("第三版菜单须含一至 254 条可审核的子命令")
+        is_v4 = self.menu_contract == _V4_MENU_CONTRACT
+        if len(menu) > 255 or (not is_v4 and len(menu) < 2):
+            raise ValueError("菜单须含一至 254 条可审核的子命令")
         subcommands = {k: v for k, v in menu.items() if k != "MAIN"}
+        if is_v4 and not subcommands:
+            attempt["audit"] = None
         if "audit" not in attempt:
             try:
                 attempt["audit"] = self._audit_menu(main_command, subcommands, attempt["phase"], missing=missing)
@@ -484,13 +566,16 @@ class Teacher:
                 # 中继只有确认请求已结算的无效输出才返回此类错误。
                 attempt.update(audit=None, response_error=str(error))
         outcome, reason, missing = _audit_outcome(attempt["audit"], subcommands)
+        if is_v4 and (error := _v4_menu_error(menu)):
+            attempt["validation_error"] = error
+            outcome, reason = "semantic_rejection", f"本地校验：{error}。{reason}"
         attempt.update(outcome=outcome, reason=reason, missing_subtask_ids=missing)
         write_json(path, trace)
         return menu
 
-    def _build_v3_menu(self, main_command, schema, prompt, cache_path):
+    def _build_reviewed_menu(self, main_command, schema, prompt, cache_path):
         trace_path = self.menu_dir / "audits" / cache_path.name
-        metadata = {"protocol": _V3_REVIEW_PROTOCOL, "main_command": main_command, "model": self.model}
+        metadata = {"protocol": self.review_protocol, "main_command": main_command, "model": self.model}
         if trace_path.is_file():
             trace = read_json(trace_path)
             if any(trace.get(key) != value for key, value in metadata.items()):
@@ -520,12 +605,16 @@ class Teacher:
                 feedback = {"main": main_command, "candidate": first["candidate"], "audit": first["audit"]}
                 if first["missing_subtask_ids"]:
                     feedback["missing_subtask_ids"] = first["missing_subtask_ids"]
+                if "validation_error" in first:
+                    feedback["本地校验"] = first["validation_error"]
                 revision_prompt = (
-                    f"协议 {_V3_REVIEW_PROTOCOL}。根据独立语义审核指出的问题，修订下面的全部子命令。"
+                    f"协议 {self.review_protocol}。根据独立语义审核指出的问题，修订下面的全部子命令。"
                     "以原始主命令为准，补回丢失的条件、消除歧义，并保留原有正确约束。"
                     "输出完整修订菜单，使用英文指令和大写 ASCII 编号。\n"
-                    + json.dumps(feedback, ensure_ascii=False, sort_keys=True)
                 )
+                if self.menu_contract == _V4_MENU_CONTRACT:
+                    revision_prompt += _V4_DECOMPOSITION + "\n"
+                revision_prompt += json.dumps(feedback, ensure_ascii=False, sort_keys=True)
                 menu = self._menu_review_attempt(
                     main_command, schema, revision_prompt, last, trace, trace_path,
                     missing=first["missing_subtask_ids"],
@@ -541,7 +630,7 @@ class Teacher:
             write_json(trace_path, trace)
             raise
         record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu),
-                  "contract": _V3_MENU_CONTRACT, "subtask_order": [k for k in menu if k != "MAIN"],
+                  "contract": self.menu_contract, "subtask_order": [k for k in menu if k != "MAIN"],
                   "audit": last["audit"]}
         trace.update(status="approved", approved_menu=record)
         write_json(trace_path, trace)
@@ -550,29 +639,31 @@ class Teacher:
     def build_menu(self, main_command):
         if not isinstance(main_command, str) or not main_command.strip():
             raise ValueError("The main command must be nonempty text")
-        v3 = self.v3_horizon is not None
-        key = digest([_V3_MENU_CONTRACT, self.model, main_command]) if v3 else digest(main_command)
+        reviewed = self.reviewed_menu
+        contract = self.menu_contract
+        key = digest([contract, self.model, main_command]) if reviewed else digest(main_command)
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
-                return _frozen_menu(read_json(path), main_command, self.model if v3 else None)
+                return _frozen_menu(read_json(path), main_command, self.model if reviewed else None, contract=contract)
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
             prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
                       "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
                       "保留目标对象与位置。不要返回 MAIN。主命令：\n" + main_command)
-            if v3:
+            if reviewed:
                 prompt = (
-                    f"协议 {_V3_MENU_CONTRACT}。把机器人的主命令拆成可单独执行、可从画面判断完成的英文祈使句。"
+                    f"协议 {contract}。把机器人的主命令拆成可单独执行、可从画面判断完成的英文祈使句。"
                     "每条指令都能单独指明目标。保留该阶段所需的对象名称、属性、数量、初始方位、目标位置、"
                     "空间关系、顺序与约束。对象移动后仍用初始身份，展开代词。"
                     "同类对象可因颜色、位置、大小或其他条件而有别。若换一个对象也符合子命令，"
                     "检查并补回主命令提供的辨认条件。保留原有否定和条件，遵循必要顺序，"
                     "并让整组覆盖完整任务。用大写 ASCII 标识，用下划线分词。不要返回 MAIN。\n"
-                    + json.dumps({"main": main_command}, ensure_ascii=False)
                 )
-            if v3:
-                record = self._build_v3_menu(main_command, schema, prompt, path)
-                menu = _frozen_menu(record, main_command, self.model)
+                if contract == _V4_MENU_CONTRACT:
+                    prompt += _V4_DECOMPOSITION + "\n"
+                prompt += json.dumps({"main": main_command}, ensure_ascii=False)
+                record = self._build_reviewed_menu(main_command, schema, prompt, path)
+                menu = _frozen_menu(record, main_command, self.model, contract=contract)
             else:
                 menu = _parse_menu(main_command, self.request("menu", [_text(prompt)], schema))
                 record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu)}

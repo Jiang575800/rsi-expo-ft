@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import tqdm
@@ -147,6 +148,11 @@ def main(_):
             validate_v4_run(FLAGS, tasks)
             from expo_ft.env.libero_gpu import require_gpus
 
+            if (FLAGS.decision_enabled or FLAGS.hindsight_enabled) and not (FLAGS.libero_sft_only or FLAGS.libero_eval_only):
+                from expo_ft.subtasks.teacher import require_v4_menu_approval
+
+                require_v4_menu_approval(Path(FLAGS.output_dir) / FLAGS.run_name, tasks[0].main_command,
+                                         os.environ.get("RSI_V4_MENU_APPROVAL"))
             require_gpus(FLAGS.fsdp_devices)
         elif FLAGS.libero_experiment_v3:
             validate_v3_run(FLAGS, tasks)

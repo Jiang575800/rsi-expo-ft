@@ -221,7 +221,36 @@ def sft_gate_result(result, manifest):
                 passed=gate["min_successes"] <= successes <= gate["max_successes"])
 
 
-def run_stage(stage, output, manifest, resume, *, lock_fd=None):
+def preview_both_menu(stage_dir, task, teacher_config):
+    from expo_ft.subtasks import Teacher
+    from expo_ft.subtasks.teacher import v4_menu_review
+
+    model = teacher_config["responses_model"]
+    previous_model = os.environ.get("RSI_TEACHER_MODEL")
+    os.environ["RSI_TEACHER_MODEL"] = model
+    try:
+        teacher = Teacher(stage_dir, model=model, menu_dir=stage_dir / "menus",
+                          transport=teacher_config["transport"], v4_menu=True)
+        try:
+            teacher.build_menu(task["main_command"])
+        finally:
+            teacher.close()
+    finally:
+        if previous_model is None:
+            os.environ.pop("RSI_TEACHER_MODEL", None)
+        else:
+            os.environ["RSI_TEACHER_MODEL"] = previous_model
+    review = v4_menu_review(stage_dir, task["main_command"])
+    path = stage_dir / "menu-review.json"
+    json_once(path, review)
+    lines = [f"双开待审核 · {task['id']}", f"主命令  {review['main_command']}"]
+    for index, row in enumerate(review["subtasks"], start=1):
+        lines.append(f"{index}. {row['subtask_id']}  {row['instruction']}")
+    lines.extend((f"菜单回执  {path}", f"确认后启动参数  --approve-menu={review['approval']}"))
+    print("\n".join(lines), flush=True)
+
+
+def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=None):
     spec = manifest["experiment"]
     stage_dir = output / "runs" / stage
     result = stage_dir / ("sft-evaluation.json" if stage == "sft-eval" else "evaluation.json")
@@ -244,6 +273,13 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None):
                        RSI_TEACHER_MENU_DIR=str(stage_dir / "menus"))
             if not env.get("RSI_TEACHER_PROXY") or not env.get("RSI_TEACHER_BUDGET"):
                 raise ValueError("双开需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
+            if menu_approval is None:
+                preview_both_menu(stage_dir, spec["task"], spec["teacher"])
+                return None
+            from expo_ft.subtasks.teacher import require_v4_menu_approval
+
+            require_v4_menu_approval(stage_dir, spec["task"]["main_command"], menu_approval)
+            env["RSI_V4_MENU_APPROVAL"] = menu_approval
         cmd = list(manifest["commands"][stage])
         if resume:
             cmd.append("--resume")
@@ -269,6 +305,7 @@ def main():
     parser.add_argument("--openpi-root", type=Path, default=ROOT / "expo_ft/agents/vla/openpi")
     parser.add_argument("--render-gpu", type=int, choices=range(5), help="EGL 渲染卡的可见序号，写入本次不可变清单")
     parser.add_argument("--resume", action="store_true", help="从所选在线组自己的断点与回放恢复")
+    parser.add_argument("--approve-menu", help="人工确认过的双开菜单摘要，从待审核输出取得")
     args = parser.parse_args()
     config, output = args.config.resolve(), args.output.resolve()
     spec = load_config(config)
@@ -276,6 +313,8 @@ def main():
         spec["gpu"]["render_gpu"] = args.render_gpu
     if args.resume and args.stage not in ARMS:
         parser.error("--resume 须指定一个在线组")
+    if args.approve_menu is not None and args.stage not in ("both", "all"):
+        parser.error("--approve-menu 只用于包含双开的阶段")
     if args.stage == "check":
         commands = build_commands(spec, output, args.sft_params or final_sft_params(spec, output),
                                   args.official_checkpoint or Path("<官方pi05_libero目录>"))
@@ -309,7 +348,9 @@ def main():
             raise SystemExit(score)
         print(score, flush=True)
         for stage in ARMS if args.stage == "all" else (args.stage,):
-            run_stage(stage, output, manifest, args.resume, lock_fd=lock.fileno())
+            if run_stage(stage, output, manifest, args.resume, lock_fd=lock.fileno(),
+                         menu_approval=args.approve_menu) is None:
+                return
         record_paired_result(output, spec["task"])
 
 

@@ -52,6 +52,49 @@ def test_menu_has_an_independent_audit_and_only_reuses_approved_cache(tmp_path):
     assert len(list(teacher.menu_dir.glob("*.json"))) == 1
 
 
+@pytest.mark.parametrize("first_commands", [
+    {"CLOSE": "Close the top drawer of the cabinet."},
+    {"ALIGN": "Align the gripper with the drawer front.", "CLOSE": "Close the top drawer of the cabinet."},
+])
+def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, first_commands):
+    main = "close the top drawer of the cabinet"
+    expected = {
+        "ALIGN": "Align the gripper with the front of the cabinet's top drawer.",
+        "PUSH": "From that aligned position, push the cabinet's top drawer inward until flush.",
+    }
+
+    def approve(commands):
+        return dict(complete=True, reason="Verified separate action stages.", checks=[
+            dict(subtask_id=key, preserved=True, reason="Verified the stage.") for key in commands
+        ])
+
+    calls = []
+    replies = iter([candidate(first_commands), approve(first_commands), candidate(expected), approve(expected)])
+
+    def respond(operation, content, schema):
+        calls.append(content[0]["text"])
+        return next(replies)
+
+    # A version-three receipt for the same task must never bypass the new review.
+    previous = Teacher(tmp_path, model=MODEL, v3_horizon=10, request=lambda *args: None)
+    old_menu = {"MAIN": main, **first_commands}
+    old_key = relay.digest(["rsi-v3-menu-1", MODEL, main])
+    relay.write_json(previous.menu_dir / (old_key + ".json"), dict(
+        contract="rsi-v3-menu-1", model=MODEL, menu=old_menu, version=relay.digest(old_menu),
+        subtask_order=list(first_commands), audit=approve(first_commands),
+    ))
+    teacher = Teacher(tmp_path, model=MODEL, v4_menu=True, request=respond)
+    assert teacher.build_menu(main) == {"MAIN": main, **expected}
+    assert teacher.build_menu(main) == {"MAIN": main, **expected}
+    assert len(calls) == 4
+    assert "至少两" in calls[0] and "可见" in calls[0]
+    assert "同义" in calls[1] and "中间状态" in calls[1]
+    assert "本地校验" in calls[2]
+    trace = menu_trace(teacher)
+    assert trace["attempts"][0]["outcome"] == "semantic_rejection"
+    assert trace["attempts"][1]["phase"] == "revision"
+
+
 LOSSY = {**COMMANDS, "PLACE": "Put the small red cup in front of the tall yellow box."}
 INCOMPLETE = {**audit(), "checks": audit()["checks"][:1]}
 
