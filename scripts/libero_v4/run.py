@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 
-from expo_ft.env.libero_gpu import configure_egl
+from expo_ft.env.libero_gpu import SIX_GPU_BOTH, configure_egl
 from scripts.libero_v3.run import ROOT, checkpoint_sha256, final_sft_params, git, json_once, sha256, verify_official
 from scripts.libero_v4.paired import record_paired_result
 
@@ -69,13 +69,17 @@ def build_commands(spec, output, params, official):
                  pi05_asset_id=spec["sft"]["asset_id"], pi05_actor_warmup_steps=online["actor_warmup_steps"])
     flags.update({f"config.{key}": value for key, value in model.items()})
     common = [sys.executable, "-u", "train_pi_robo.py", "--config_task=configs/task/libero_pro.py",
-              "--config=configs/model/expo_ft_libero_v4_config.py", "--libero_experiment_v4",
-              *(f"--{k}={v}" for k, v in flags.items())]
+              "--config=configs/model/expo_ft_libero_v4_config.py", "--libero_experiment_v4"]
     commands = {"sft": [sys.executable, "-m", "scripts.libero_v3.sft", str(output / "sft-manifest.json")],
-                "sft-eval": [*common, "--run_name=sft-eval", "--libero_sft_only",
-                             f"--libero_eval_episodes={spec['sft_gate']['episodes']}"]}
+                "sft-eval": [*common, *(f"--{k}={v}" for k, v in flags.items()), "--run_name=sft-eval",
+                             "--libero_sft_only", f"--libero_eval_episodes={spec['sft_gate']['episodes']}"]}
     for arm, switches in spec["arms"].items():
-        commands[arm] = [*common, "--checkpoint_buffer", "--checkpoint_model",
+        arm_flags = flags
+        if arm == "both" and (override := spec.get("both_online")) is not None:
+            arm_flags = dict(flags, libero_manifest=output / "task-both.json")
+            for key in ("fsdp_devices", "batch_size", "sub_batch_size"):
+                arm_flags[key] = override[key]
+        commands[arm] = [*common, *(f"--{k}={v}" for k, v in arm_flags.items()), "--checkpoint_buffer", "--checkpoint_model",
                          f"--libero_eval_episodes={online['eval_episodes']}", f"--run_name={arm}",
                          *(f"--{k}_enabled" for k, on in switches.items() if on)]
     return commands
@@ -135,6 +139,9 @@ def record_sft_plan(config, spec, output, demo_root, official, openpi):
     if not plan_path.exists() and (any(checkpoint_dir.glob("*")) or (output / "run-manifest.json").exists()):
         raise ValueError("已有输出缺少此次任务的 SFT 输入记录，请为本次实验使用独立输出目录")
     json_once(output / "task.json", {"tasks": [entry]})
+    if (override := spec.get("both_online")) is not None:
+        both_task = dict(entry, fsdp_devices=override["fsdp_devices"], render_gpu=override["render_gpu"])
+        json_once(output / "task-both.json", {"tasks": [both_task]})
     json_once(plan_path, manifest)
     return manifest
 
@@ -250,6 +257,21 @@ def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
     print("\n".join(lines), flush=True)
 
 
+def configure_stage_gpus(env, spec, stage):
+    gpu = spec["gpu"]
+    if (override := spec.get("both_online")) is not None:
+        count = spec["fsdp_devices"]
+        if stage == "both":
+            count = override["fsdp_devices"]
+            gpu = dict(gpu, render_gpu=override["render_gpu"])
+        visible = env.get("CUDA_VISIBLE_DEVICES", ",".join(map(str, range(override["fsdp_devices"]))))
+        devices = visible.split(",")
+        if len(devices) < count:
+            raise ValueError(f"{stage} 需要 {count} 张可见 GPU")
+        env.update(CUDA_VISIBLE_DEVICES=",".join(devices[:count]), EXPO_FSDP_DEVICES=str(count))
+    configure_egl(env, gpu)
+
+
 def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=None, fixed_candidate=None):
     spec = manifest["experiment"]
     stage_dir = output / "runs" / stage
@@ -266,7 +288,7 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=No
         stage_dir.mkdir(parents=True, exist_ok=True)
         env = openpi_environment(manifest)
         env.update(WANDB_MODE="disabled", RSI_RENDER_REPORT=str(stage_dir / "renderer.json"))
-        configure_egl(env, spec["gpu"])
+        configure_stage_gpus(env, spec, stage)
         if stage == "both":
             env.pop("RSI_TEACHER_QUEUE", None)
             env.update(RSI_TEACHER_TRANSPORT=spec["teacher"]["transport"], RSI_TEACHER_MODEL=spec["teacher"]["responses_model"],
@@ -305,12 +327,19 @@ def main():
     parser.add_argument("--openpi-root", type=Path, default=ROOT / "expo_ft/agents/vla/openpi")
     parser.add_argument("--render-gpu", type=int, choices=range(5), help="EGL 渲染卡的可见序号，写入本次不可变清单")
     parser.add_argument("--resume", action="store_true", help="从所选在线组自己的断点与回放恢复")
+    parser.add_argument("--both-gpus", type=int, choices=(6,), help="双开改用六卡，SFT 及其准入评估沿用五卡")
     menu_options = parser.add_mutually_exclusive_group()
     menu_options.add_argument("--approve-menu", help="人工确认过的双开菜单摘要，从待审核输出取得")
     menu_options.add_argument("--menu-candidate", type=Path, help="预览所用的固定子命令 JSON，原文提交审核")
     args = parser.parse_args()
     config, output = args.config.resolve(), args.output.resolve()
     spec = load_config(config)
+    if args.both_gpus is not None:
+        if args.stage not in ("check", "prepare", "both"):
+            parser.error("--both-gpus 须用于预览、准备或双开")
+        if not args.sft_receipt and args.stage != "check":
+            parser.error("六卡双开须通过 --sft-receipt 指定原五卡 SFT 回执")
+        spec["both_online"] = SIX_GPU_BOTH.copy()
     if args.render_gpu is not None:
         spec["gpu"]["render_gpu"] = args.render_gpu
     if args.resume and args.stage not in ARMS:

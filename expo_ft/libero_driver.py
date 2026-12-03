@@ -242,11 +242,20 @@ def validate_v3_run(flags, tasks):
 
 
 def validate_v4_run(flags, tasks):
+    from expo_ft.env.libero_gpu import SIX_GPU_BOTH
     from expo_ft.env.libero_pro_adapter import episode_step_limit
 
-    _validate_single_task(flags, tasks, batch_size=65, sub_batch_size=15, sft_eval_episodes=10)
-    if flags.fsdp_devices != 5:
-        raise ValueError("第四版正式运行使用五卡分片")
+    batch_size, sub_batch_size = 65, 15
+    if flags.fsdp_devices == SIX_GPU_BOTH["fsdp_devices"]:
+        if flags.libero_sft_only or not (flags.libero_eval_only or (flags.decision_enabled and flags.hindsight_enabled)):
+            raise ValueError("六卡配置只用于第四版双开及其终测")
+        batch_size = SIX_GPU_BOTH["batch_size"]
+        sub_batch_size = SIX_GPU_BOTH["sub_batch_size"]
+    elif flags.fsdp_devices != 5:
+        raise ValueError("第四版正式运行使用五卡，双开可指定六卡")
+    _validate_single_task(flags, tasks, batch_size=batch_size, sub_batch_size=sub_batch_size, sft_eval_episodes=10)
+    if getattr(tasks[0].config, "fsdp_devices", flags.fsdp_devices) != flags.fsdp_devices:
+        raise ValueError("任务清单分片数与训练参数不符")
     if len(set(tasks[0].config.train_init_ids)) < 10:
         raise ValueError("第四版 SFT 门槛需要 10 个不同的训练初态")
     for split in ("train", "test"):
@@ -462,6 +471,8 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     if experiment_v4:
         if approved_menu is not None:
             settings["teacher_menu_approval"] = menu_approval
+        if getattr(flags, "fsdp_devices", 5) != 5:
+            settings["fsdp_devices"] = flags.fsdp_devices
         if flags.decision_enabled and episode_step_limit(tasks[0].config, "train") == 60:
             decision_interval_blocks = 2
             settings["decision_interval_blocks"] = decision_interval_blocks

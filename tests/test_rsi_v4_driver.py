@@ -22,6 +22,32 @@ def test_teacher_training_rejects_direct_entry_without_menu_approval(tmp_path, m
     assert not list(tmp_path.iterdir())
 
 
+def test_six_gpu_v4_requires_the_both_arm_and_its_batch_sizes():
+    from expo_ft.libero_driver import validate_v4_run
+
+    task = SimpleNamespace(config=SimpleNamespace(
+        train_suite="libero_90", test_suite="libero_90", train_init_ids=list(range(14)),
+        test_init_ids=list(range(20, 50)), demo_ids=list(range(30)), fsdp_devices=6,
+        train_max_episode_steps=60, eval_max_episode_steps=60,
+    ))
+    flags = SimpleNamespace(
+        fsdp_devices=6, decision_enabled=True, hindsight_enabled=True, libero_sft_only=False,
+        libero_eval_only=False, libero_eval_episodes=30, batch_size=66, sub_batch_size=18, utd_ratio=20,
+        num_data=30, lambda_sub=1.0, max_steps=10000, update_type="episode", num_updates=0,
+        num_batch=1, step_interval=40, libero_update_budget=0, warmup_complete_episodes=10,
+        timeout_target="terminal_zero",
+        config=SimpleNamespace(pi05_lora=True, pi05_actor_warmup_steps=0, n_edit_samples=8),
+    )
+    validate_v4_run(flags, [task])
+    flags.batch_size = 65
+    with pytest.raises(ValueError, match="66"):
+        validate_v4_run(flags, [task])
+    flags.batch_size = 66
+    flags.hindsight_enabled = False
+    with pytest.raises(ValueError, match="双开"):
+        validate_v4_run(flags, [task])
+
+
 def test_split_time_limits_and_legacy_fallback():
     task = SimpleNamespace(train_max_episode_steps=60, eval_max_episode_steps=400)
     assert episode_step_limit(task, "train") == 60

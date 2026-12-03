@@ -6,6 +6,9 @@ from pathlib import Path
 import subprocess
 
 
+SIX_GPU_BOTH = dict(fsdp_devices=6, batch_size=66, sub_batch_size=18, render_gpu=5)
+
+
 def require_gpus(count):
     import jax
 

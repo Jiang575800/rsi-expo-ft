@@ -38,6 +38,25 @@ def test_arms_differ_only_by_teachers(config, limits, tmp_path):
         assert "--config.td_candidate_mode=filtered_seed" in cmd and "--timeout_target=terminal_zero" in cmd
 
 
+def test_six_gpu_both_preserves_five_gpu_sft_and_baseline(tmp_path):
+    spec = run.load_config(CONFIGS / "libero90_task28.json")
+    sft = run.sft_identity(spec, "norm", "assets")
+    spec["both_online"] = run.SIX_GPU_BOTH.copy()
+    commands = run.build_commands(spec, tmp_path, Path("/weights"), Path("/official"))
+    assert run.sft_identity(spec, "norm", "assets") == sft
+    for stage in ("sft-eval", "baseline"):
+        assert {"--fsdp_devices=5", "--batch_size=65", "--sub_batch_size=15"} <= set(commands[stage])
+        assert f"--libero_manifest={tmp_path / 'task.json'}" in commands[stage]
+    assert {"--fsdp_devices=6", "--batch_size=66", "--sub_batch_size=18"} <= set(commands["both"])
+    assert f"--libero_manifest={tmp_path / 'task-both.json'}" in commands["both"]
+    inventory = "2,3,4,5,6,7"
+    for stage, expected, render in (("sft-eval", "2,3,4,5,6", "6"), ("both", inventory, "7")):
+        env = {"CUDA_VISIBLE_DEVICES": inventory}
+        run.configure_stage_gpus(env, spec, stage)
+        assert env["CUDA_VISIBLE_DEVICES"] == expected
+        assert env["MUJOCO_EGL_DEVICE_ID"] == render
+
+
 def test_sft_moved_or_modified(tmp_path):
     params = tmp_path / "moved" / "params"
     params.mkdir(parents=True)
