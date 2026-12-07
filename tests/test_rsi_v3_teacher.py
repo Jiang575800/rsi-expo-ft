@@ -4,6 +4,7 @@ import time
 import numpy as np
 import pytest
 
+import expo_ft.subtasks.teacher as teacher_module
 from expo_ft.subtasks import Teacher, relay
 from expo_ft.subtasks.budget import BudgetError
 from expo_ft.subtasks.teacher import AstraInputCountError
@@ -31,6 +32,26 @@ def audit(accepted=True):
             {"subtask_id": "PLACE", "preserved": accepted, "reason": "Destination audited."},
         ],
     }
+
+
+def test_menu_generation_reads_the_prompt_file(tmp_path, monkeypatch):
+    prompts = tmp_path / "teacher_prompts.toml"
+    prompts.write_text(
+        '[menu]\nreviewed = "自定义菜单提示 {menu_contract}。"\nv4_decomposition = "自定义分解要求。"\n'
+        '[menu_audit]\nbase = "自定义审核提示 {menu_contract}。"\nv4 = "自定义第四版审核要求。"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(teacher_module, "_PROMPTS_PATH", prompts, raising=False)
+    sent = []
+
+    def respond(operation, content, schema):
+        sent.append(content[0]["text"])
+        return candidate(COMMANDS) if len(sent) == 1 else audit()
+
+    teacher = Teacher(tmp_path, model=MODEL, request=respond, v4_menu=True)
+    assert teacher.build_menu(MAIN) == MENU
+    assert sent[0] == f'自定义菜单提示 rsi-v4-menu-2。\n自定义分解要求。\n{{"main": "{MAIN}"}}'
+    assert sent[1].startswith("自定义审核提示 rsi-v4-menu-2。\n自定义第四版审核要求。\n")
 
 
 def test_menu_has_an_independent_audit_and_only_reuses_approved_cache(tmp_path):

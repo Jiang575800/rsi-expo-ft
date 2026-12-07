@@ -10,6 +10,7 @@ import os
 import re
 import struct
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -36,21 +37,8 @@ _V3_MENU_CONTRACT = "rsi-v3-menu-1"
 _V3_REVIEW_PROTOCOL = "rsi-v3-menu-retry-1"
 _V4_MENU_CONTRACT = "rsi-v4-menu-2"
 _V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-2"
-_V4_DECOMPOSITION = (
-    "为回合内教师规划至少两个依次可选、可执行且结束状态可见的不同动作阶段。"
-    "按机器人会实际执行的顺序列出；至少有一个完成后主任务仍未完成的中间状态。"
-    "每条 instruction 会原样传给 π₀.₅。采用 LIBERO 风格的短英文祈使句，"
-    "每句表达一个动作，优先用 move、pick up、put、push、open、close 等常用动词。"
-    "保留原任务区分物体和位置所需的词，避免代词，能沿用主命令的词就沿用。"
-    "阶段的起始条件和详细视觉判据留给审核说明；指令中仅保留必要的对象、地点或简短目标状态。"
-    "最后一步可以实现主任务结果，但需要说清机器人接下来要做的具体动作。"
-    "例如主命令 close the top drawer of the cabinet，候选可写 "
-    "move the gripper in front of the top drawer of the cabinet，"
-    "接着写 push the top drawer of the cabinet closed。"
-    "禁止复述主命令及其同义改写、重复同一动作或为凑数添加等待、复位、撤手等动作。"
-    "不要编造场景物件、夹爪能力、距离、角度或仿真阈值。如果无法给出有证据可判的不同阶段，返回空列表。"
-)
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
+_PROMPTS_PATH = Path(__file__).with_name("teacher_prompts.toml")
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
 _ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
 _ASTRA_CONTEXT = 1_050_000
@@ -272,6 +260,8 @@ class Teacher:
 
     def __init__(self, root, *, model=None, endpoint=None, api_key=None, request=None, menu_dir=None, v3_horizon=None,
                  transport=None, v4_menu=False):
+        with _PROMPTS_PATH.open("rb") as source:
+            self._prompts = tomllib.load(source)
         self.root = Path(root) / "teacher"
         # Separate experiment arms may share the frozen task menus while keeping
         # their per-episode decisions, snapshots and failure receipts independent.
@@ -356,19 +346,16 @@ class Teacher:
             raise RuntimeError("An OpenAI credential is required for Decisions")
         if self.budget is None:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
+        prompts = self._prompts["decision"]
+        instructions = prompts["instructions"]
+        if self.menu_contract == _V4_MENU_CONTRACT:
+            instructions += prompts["v4"]
         question = {
             "type": "choice",
             "name": "subtask_id",
-            "instructions": "根据本体状态和当前双视角，选机器人接下来应该执行的指令。"
-                            "左图是固定相机，右图是腕部相机。要继续完整主任务时选 MAIN。",
+            "instructions": instructions,
             "choices": [{"value": label, "description": menu[label]} for label in sorted(menu)],
         }
-        if self.menu_contract == _V4_MENU_CONTRACT:
-            question["instructions"] += (
-                "用当前画面判断哪个阶段的前置状态已成立且结束状态尚未达到。"
-                "正在有效推进且尚未完成的阶段可以继续，当前已满足结束条件的阶段不要重复。"
-                "遇到证据不足或菜单阶段都不适用时选 MAIN。"
-            )
         payload = {"model": DECISION_MODEL, "input": [{"role": "user", "content": content}],
                    "questions": [question], "prompt_cache_options": {"mode": "explicit"}}
         # No cache breakpoints. Global Decisions charges input only, at double rate above 272K.
@@ -501,36 +488,16 @@ class Teacher:
                 subtask_id=_choice(subcommands), preserved={"type": "boolean"}, reason={"type": "string"},
             )),
         )
-        prompt = (
-            f"协议 {self.menu_contract}。你独立审核下列机器人主命令与候选子命令组。"
-            "先从主命令提取各物体的身份、属性、初始方位、数量，以及目标位置、空间关系、"
-            "先后依赖和应达成的结果。逐一检查每条子命令是否独立保留与其阶段相关的约束，"
-            "是否引入对象替换、新要求、方位反转、歧义或主任务没有要求的动作。"
-            "判断执行该子命令时选中其他同类对象是否也说得通，以及对象移动后还能否沿用初始身份。"
-            "再核对整组是否覆盖全部必要动作、对象和关系，含只能由全组表达的约束。"
-            "每个候选 ID 恰好返回一项，reason 写出保留或丢失的条件。"
-            "若发现丢失、歧义或无法判断，标记该项 preserved=false 或整组 complete=false。"
-            "组级 reason 简述已核对的条件或缺陷。只审核，不改写。\n"
-        )
+        prompts = self._prompts["menu_audit"]
+        prompt = prompts["base"].format(menu_contract=self.menu_contract) + "\n"
         if self.menu_contract == _V4_MENU_CONTRACT:
-            prompt += (
-                "核对子命令是否是 LIBERO 风格的单条英文短动作句。若包含不必要的专业术语、"
-                "执行条件从句、测量判据或多个动作，判该项 preserved=false，并说明需要简化之处。"
-                "动作句可保留必要的目标状态，如 closed。逐项在 reason 中写出阶段所需的起始状态及可见终点。"
-                "列出至少一个已完成子命令而主任务仍未完成的中间状态。逐项反问该条是否只是主命令的同义改写，"
-                "是否重复别条动作，或把阶段起点移回整个任务开头。最后一项可达到主任务终点，但须从已明确的前置状态完成剩余动作。"
-                "若少于两条、无可见中间状态、整组凑数，或任一项是复述、不可执行或虚构的动作，判 complete=false，"
-                "并把对应条目标为 preserved=false。不得只因保留原任务语义就通过。\n"
-            )
+            prompt += prompts["v4"] + "\n"
         data = {"main": main_command, "subtasks": _menu_entries(subcommands)}
         if phase == "recheck":
-            prompt += (
-                f"协议 {self.review_protocol}。上一次审核回执结构不完整。候选子命令保持原样。"
-                "重新独立审核完整候选，列出每个子命令的检查结果，特别核对上次缺少有效意见的编号。\n"
-            )
+            prompt += prompts["recheck"].format(review_protocol=self.review_protocol) + "\n"
             data["missing_subtask_ids"] = missing
         elif phase == "revision":
-            prompt += f"协议 {self.review_protocol}。独立审查修订后的完整候选和原始主命令。\n"
+            prompt += prompts["revision"].format(review_protocol=self.review_protocol) + "\n"
         return self.request("menu", [_text(prompt + json.dumps(data, ensure_ascii=False))], schema)
 
     def _archived_menu_rejection(self, main_command):
@@ -619,13 +586,10 @@ class Teacher:
                     feedback["missing_subtask_ids"] = first["missing_subtask_ids"]
                 if "validation_error" in first:
                     feedback["本地校验"] = first["validation_error"]
-                revision_prompt = (
-                    f"协议 {self.review_protocol}。根据独立语义审核指出的问题，修订下面的全部子命令。"
-                    "以原始主命令为准，补回丢失的条件、消除歧义，并保留原有正确约束。"
-                    "输出完整修订菜单，使用英文指令和大写 ASCII 编号。\n"
-                )
+                prompts = self._prompts["menu"]
+                revision_prompt = prompts["revise"].format(review_protocol=self.review_protocol) + "\n"
                 if self.menu_contract == _V4_MENU_CONTRACT:
-                    revision_prompt += _V4_DECOMPOSITION + "\n"
+                    revision_prompt += prompts["v4_decomposition"] + "\n"
                 revision_prompt += json.dumps(feedback, ensure_ascii=False, sort_keys=True)
                 menu = self._menu_review_attempt(
                     main_command, schema, revision_prompt, last, trace, trace_path,
@@ -669,24 +633,16 @@ class Teacher:
                     raise ValueError("本次已保存的菜单与指定的子命令不符")
                 return menu
             schema = _object(subtasks=_array(_object(subtask_id={"type": "string"}, instruction={"type": "string"})))
-            prompt = ("从下列机器人主任务的文字中拆出可执行且能从画面看出完成的子任务。"
-                      "每项指定一个简短大写 ASCII 标识（用下划线分词）和一条可以直接交给机器人的英文指令。"
-                      "保留目标对象与位置。不要返回 MAIN。主命令：\n" + main_command)
+            prompts = self._prompts["menu"]
             if reviewed:
-                prompt = (
-                    f"协议 {contract}。把机器人的主命令拆成可单独执行、可从画面判断完成的英文祈使句。"
-                    "每条指令都能单独指明目标。保留该阶段所需的对象名称、属性、数量、初始方位、目标位置、"
-                    "空间关系、顺序与约束。对象移动后仍用初始身份，展开代词。"
-                    "同类对象可因颜色、位置、大小或其他条件而有别。若换一个对象也符合子命令，"
-                    "检查并补回主命令提供的辨认条件。保留原有否定和条件，遵循必要顺序，"
-                    "并让整组覆盖完整任务。用大写 ASCII 标识，用下划线分词。不要返回 MAIN。\n"
-                )
+                prompt = prompts["reviewed"].format(menu_contract=contract) + "\n"
                 if contract == _V4_MENU_CONTRACT:
-                    prompt += _V4_DECOMPOSITION + "\n"
+                    prompt += prompts["v4_decomposition"] + "\n"
                 prompt += json.dumps({"main": main_command}, ensure_ascii=False)
                 record = self._build_reviewed_menu(main_command, schema, prompt, path, fixed_candidate=fixed_candidate)
                 menu = _frozen_menu(record, main_command, self.model, contract=contract)
             else:
+                prompt = prompts["legacy"] + "\n" + main_command
                 menu = _parse_menu(main_command, self.request("menu", [_text(prompt)], schema))
                 record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu)}
             write_json(path, record)
@@ -737,22 +693,11 @@ class Teacher:
         if not subcommands:
             return {"events": []}
         horizon = self.v3_horizon
-        prompt = ("下面是同一个完整回合的顺序画面，左为固定相机，右为腕部相机。"
-                  "只列你判断在本回合实际完成的菜单子任务，可列多次或留空。"
-                  "start_frame 是这次有效操作开始时的帧号，evidence_frame 是首次看见该次完成的帧号。"
-                  "返回帧号，不返回控制步或时间。")
+        prompts = self._prompts["annotation"]
+        prompt = prompts["base"]
         if horizon is not None:
-            prompt += (
-                f"协议 {_V3_ANNOTATION_CONTRACT}。从 start_frame 对应的观测开始，"
-                "到 evidence_frame 对应的观测为止，整段应当是针对同一子命令、同一目标的连续成功尝试。"
-                "起点选在这次有效动作开始之前，证据选首次清楚达到该子命令完成状态的帧。"
-                "逐个核对两端之间的画面，确认动作从起点可执行、始终推进同一个目标，"
-                "剔除先前失败、重试、反转、换对象、明显等待和无关动作。"
-                "结合首帧与两个视角追踪对象初始身份，主命令的方位不一定等于画面横向的左右。"
-                f"两端之间须有至少 {horizon} 个可切分的连续控制步，"
-                "不足时省略该段，切勿把起点提前凑长度。用 evidence 简述目标身份的跨帧依据、连续动作和完成状态。"
-                "看不清对象身份、连续性或完成状态时省略。完整主任务未成功时，仍可保留可确认完成的子任务。"
-                "同一子命令可以有多个独立完成的区间，各区间互不重叠。"
+            prompt += prompts["contiguous"].format(
+                annotation_contract=_V3_ANNOTATION_CONTRACT, horizon=horizon,
             )
         content = [_text(prompt + "\n" + json.dumps({"main": main_command, "subtasks": subcommands},
                                                     ensure_ascii=False))]
