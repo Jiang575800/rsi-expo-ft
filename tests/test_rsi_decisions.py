@@ -162,3 +162,37 @@ def test_menu_and_annotation_use_configured_responses_model(teacher, monkeypatch
     assert menu == MENU
     assert teacher.annotate([(0, 0, OBS)], MENU["MAIN"], menu) == {"events": []}
     assert calls == ["menu", "annotate"]
+
+
+def test_subtasks_only_keeps_main_as_context_but_never_as_choice(teacher, monkeypatch):
+    menu = dict(MENU, PLATE="put the plate on the tray")
+    seen = []
+
+    def post(endpoint, key, payload):
+        assert endpoint == DECISIONS
+        question, = payload["questions"]
+        assert {c["value"] for c in question["choices"]} == {"CUP", "PLATE"}
+        assert "MAIN" not in question["instructions"]
+        content = payload["input"][0]["content"]
+        assert content[1] == _panel(OBS)
+        seen.append(json.loads(content[0]["text"]))
+        return decision_body("CUP")
+
+    monkeypatch.setattr(teacher, "_post_json", post)
+    for episode, step, previous in [("a", 0, None), ("a", 5, "CUP"), ("b", 0, None)]:
+        assert teacher.decision(OBS, menu["MAIN"], previous, menu, episode_id=episode,
+                                step=step, subtasks_only=True) == "CUP"
+    assert [(r["episode_id"], r["step"], r["previous_id"]) for r in seen] == [
+        ("a", 0, None), ("a", 5, "CUP"), ("b", 0, None)]
+    assert all(r["main"] == menu["MAIN"] for r in seen)
+
+
+def test_subtasks_only_cannot_fall_back_or_reuse_normal_decision(teacher, monkeypatch):
+    menu = dict(MENU, PLATE="put the plate on the tray")
+    monkeypatch.setattr(teacher, "_post_json", lambda *_: decision_body("MAIN"))
+    assert pick(teacher, menu) == "MAIN"
+    with pytest.raises(ValueError):
+        teacher.decision(OBS, menu["MAIN"], "CUP", menu, episode_id="episode-1", step=25, subtasks_only=True)
+    with pytest.raises(ValueError):
+        teacher.decision(OBS, MENU["MAIN"], None, MENU, episode_id="a", step=0, subtasks_only=True)
+    assert teacher.budget.status()["settled"] == 2

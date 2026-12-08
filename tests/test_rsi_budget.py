@@ -191,3 +191,70 @@ def test_limit_change_verifies_prior_ledger_and_prior_cap(tmp_path, invalid):
     budget.path.with_name(budget.path.name + ".head").write_bytes(hashlib.sha256(raw).digest())
     with pytest.raises(BudgetError):
         Budget(budget.path)
+
+
+def initialize_v4_and_reserve(path):
+    budget = Budget.initialize_v4(path)
+    try:
+        return budget.reserve(1_000_000, operation="guide")
+    except BudgetExceeded:
+        return None
+
+
+def test_v4_concurrent_starts_share_twenty_dollars_and_never_reset_pending_costs(tmp_path):
+    path = tmp_path / "shared" / "guide.jsonl"
+    with ProcessPoolExecutor(max_workers=5, mp_context=multiprocessing.get_context("spawn")) as workers:
+        results = list(workers.map(initialize_v4_and_reserve, [path] * 24))
+    receipts = {value for value in results if value}
+    assert len(receipts) == 20
+    budget = Budget(path)
+    with pytest.raises(BudgetExceeded):
+        budget.reserve(1, operation="guide")
+    budget.settle(receipts.pop(), 500_000, usage={"input_tokens": 60_000, "output_tokens": 500})
+    before = path.read_bytes()
+    assert Budget.initialize_v4(path).status() == dict(
+        limit_microusd=20_000_000, spent_microusd=500_000, reserved_microusd=19_000_000,
+        remaining_microusd=500_000, settled=1, reservations=20, blocked=False)
+    with pytest.raises(BudgetError):
+        budget.authorize_limit(15_000_000, expected_ledger_id=ledger_id(path))
+    assert path.read_bytes() == before
+    assert Budget(path).status()["remaining_microusd"] == 500_000
+
+
+@pytest.mark.parametrize("limit", [10_000_000, 15_000_000])
+def test_v4_cannot_repurpose_legacy_ledgers(tmp_path, limit):
+    path = tmp_path / "original"
+    budget = Budget.initialize(path)
+    if limit == 15_000_000:
+        budget.authorize_limit(limit, expected_ledger_id=ledger_id(path))
+    budget.reserve(1, operation="menu")
+    before = path.read_bytes()
+    with pytest.raises(BudgetError):
+        Budget.initialize_v4(path)
+    assert path.read_bytes() == before
+    assert Budget(path).status()["remaining_microusd"] == limit - 1
+
+
+def test_v4_rejects_relative_path_and_orphan_request_receipts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(BudgetError):
+        Budget.initialize_v4("guide.jsonl")
+    path = tmp_path / "guide.jsonl"
+    path.with_name(path.name + ".requests").mkdir()
+    with pytest.raises(BudgetError):
+        Budget.initialize_v4(path)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("updates", [{"version": 1}, {"limit_microusd": 20_000_001},
+                                     {"authorization": "another-experiment"}])
+def test_v4_rejects_unauthorized_open_even_with_matching_digest(tmp_path, updates):
+    import hashlib
+    path = tmp_path / "guide.jsonl"
+    Budget.initialize_v4(path)
+    event = dict(json.loads(path.read_bytes()), **updates)
+    raw = (json.dumps(event) + "\n").encode()
+    path.write_bytes(raw)
+    path.with_name(path.name + ".head").write_bytes(hashlib.sha256(raw).digest())
+    with pytest.raises(BudgetError):
+        Budget.initialize_v4(path)

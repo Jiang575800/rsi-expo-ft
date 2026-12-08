@@ -29,6 +29,12 @@ def test_arms_differ_only_by_teachers(config, limits, tmp_path):
     assert set(commands["both"]) - set(commands["baseline"]) == {"--run_name=both", "--decision_enabled", "--hindsight_enabled"}
     assert set(commands["baseline"]) - set(commands["both"]) == {"--run_name=baseline"}
     assert "--libero_sft_only" in commands["sft-eval"]
+    assert "--config.pi05_lora=False" in commands["sft-guided"]
+    assert [a for a in commands["sft-guided"] if a.startswith("--config.pi05_weight_loader_path=")] == [
+        "--config.pi05_weight_loader_path=/official/params"]
+    assert "--config.pi05_weight_loader_path=/weights" in commands["sft-eval"]
+    assert set(commands["decision"]) - set(commands["baseline"]) == {"--run_name=decision", "--decision_enabled"}
+    assert set(commands["hindsight"]) - set(commands["baseline"]) == {"--run_name=hindsight", "--hindsight_enabled"}
     for stage in ("sft-eval", "baseline", "both"):
         cmd = commands[stage]
         assert f"--libero_eval_episodes={10 if stage == 'sft-eval' else 30}" in cmd
@@ -257,6 +263,68 @@ def write_evaluation(output, task, stage, successes):
                   split="train" if sft_only else "test", sft_only=sft_only, teacher_calls=0)
     name = "sft-evaluation.json" if sft_only else "evaluation.json"
     (output / "runs" / stage / name).write_text(json.dumps(result))
+
+
+def test_guided_probe_pairs_all_ten_trials_even_when_sft_gate_fails(launch, tmp_path, monkeypatch):
+    task = run.load_config(CONFIGS / "libero90_task28.json")["task"]
+    output = tmp_path / "probe"
+    stages = []
+
+    def invoke(cmd, **kwargs):
+        if "scripts.libero_v3.sft" in cmd:
+            params = Path(json.loads(Path(cmd[-1]).read_text())["sft_final_params"])
+            params.mkdir(parents=True)
+            (params / "weights").write_bytes(b"sft")
+            return
+        stage = next(arg.split("=")[1] for arg in cmd if arg.startswith("--run_name="))
+        stages.append(stage)
+        assert "--libero_sft_only" in cmd
+        if stage == "sft-eval":
+            assert "--libero_sft_guided" not in cmd
+            write_evaluation(output, task, stage, 1)
+            return
+        assert stage == "sft-guided" and "--libero_sft_guided" in cmd
+        assert kwargs["env"]["RSI_TEACHER_TRANSPORT"] == "platform_proxy"
+        trials = [dict(init_id=i, success=i in (1, 2), command=task["main_command"], steps=9,
+                       block_prompts=[dict(step=0, instruction="Reach handle." if i else "reach  handle", queried=True),
+                                      dict(step=5, instruction="push drawer", queried=True)])
+                  for i in range(10)]
+        result = dict(tasks={task["id"]: dict(trials=trials, successes=2, episodes=10)},
+                      split="train", sft_only=True, teacher_calls=20, policy="official_pi05_libero")
+        (output / "runs/sft-guided/sft-evaluation.json").write_text(json.dumps(result))
+
+    monkeypatch.setattr(run.subprocess, "run", invoke)
+    source = tmp_path / "original-sft"
+    launch("libero90_task28", "sft", source)
+    original_git = run.git
+
+    def working_copy(repo, cmd, *args):
+        if repo == run.ROOT and cmd == "status":
+            return "M expo_ft/subtasks/teacher.py"
+        if repo == run.ROOT and cmd == "diff":
+            return "teacher patch"
+        return original_git(repo, cmd, *args)
+
+    monkeypatch.setattr(run, "git", working_copy)
+    receipt = source / "sft.complete.json"
+    for _ in range(2):
+        launch("libero90_task28", "sft-guided", output, "--sft-receipt", receipt)
+    assert json.loads((output / "run-manifest.json").read_text())["probe_diff_sha256"]
+    proof = json.loads((output / "sft-guided.complete.json").read_text())
+    assert proof["policy"] == "official_pi05_libero"
+    assert "sft_params_sha256" not in proof
+    with pytest.raises(ValueError, match="已提交"):
+        launch("libero90_task28", "baseline", output, "--sft-receipt", receipt)
+    assert stages == ["sft-eval", "sft-guided"]
+    directory = output / "runs/sft-guided"
+    summary = json.loads((directory / "guidance-summary.json").read_text())
+    assert (summary["guided_only"], summary["baseline_only"], summary["success_rate_delta"]) == (2, 1, 0.1)
+    assert (summary["total"], summary["unique"], summary["repeats"]) == (20, 2, 18)
+    assert [(s["count"], s["episodes"], s["successful_episodes"]) for s in summary["commands"]] == [
+        (10, 10, 2), (10, 10, 2)]
+    candidate = json.loads((directory / "menu-candidate.json").read_text())
+    assert [row["instruction"] for row in candidate["subtasks"]] == ["reach  handle", "push drawer"]
+    assert not (output / "runs/both").exists()
 
 
 @pytest.mark.parametrize("name,gate_successes", [("libero90_task28", 3), ("pro_swap_task5", 9)])

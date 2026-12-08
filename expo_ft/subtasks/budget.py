@@ -9,11 +9,15 @@ import re
 import time
 import uuid
 
+from ._storage import locked
+
 
 LIMIT_MICROUSD = 10_000_000
 AUTHORIZED_LIMIT_MICROUSD = 15_000_000
 _LIMIT_AUTHORIZATION = "user-20261128-shared-total-15-usd"
-_OPERATIONS = {"menu", "decision", "annotate"}
+V4_LIMIT_MICROUSD = 20_000_000
+_V4_AUTHORIZATION = "user-20261207-v4-shared-total-20-usd"
+_OPERATIONS = {"menu", "decision", "annotate", "guide"}
 _TOKEN_FIELDS = {"input_tokens", "cached_tokens", "output_tokens", "total_tokens", "reasoning_tokens"}
 
 
@@ -64,7 +68,26 @@ class Budget:
 
     @classmethod
     def initialize(cls, path):
-        path = Path(path).resolve()
+        return cls._initialize(Path(path).resolve(), version=1)
+
+    @classmethod
+    def initialize_v4(cls, path):
+        """本轮所有训练进程共用同一绝对路径。只新建或重开本轮账本，禁止迁移旧账。"""
+        path = Path(path)
+        if not path.is_absolute():
+            raise BudgetError("第四版共享账本必须使用绝对路径")
+        path = path.resolve()
+        # 首次并发初始化时，其他进程不能提前读取尚未写完的 .head。
+        with locked(path.with_name(path.name + ".init.lock")):
+            if not path.exists() and path.with_name(path.name + ".requests").exists():
+                raise BudgetError("存在历史请求回执但缺少账本，禁止重新初始化")
+            budget = cls._initialize(path, version=2)
+            if budget.status()["limit_microusd"] != V4_LIMIT_MICROUSD:
+                raise BudgetError("第四版需要本轮独立账本，不能沿用或扩大历史预算")
+            return budget
+
+    @classmethod
+    def _initialize(cls, path, *, version):
         path.parent.mkdir(parents=True, exist_ok=True)
         head = path.with_name(path.name + ".head")
         try:
@@ -76,10 +99,11 @@ class Budget:
             with guard:
                 fcntl.flock(guard, fcntl.LOCK_EX)
                 with path.open("xb") as journal:
-                    cls._append(guard, journal, hashlib.sha256(), {
-                        "type": "open", "id": uuid.uuid4().hex, "limit_microusd": LIMIT_MICROUSD,
-                        "version": 1, "time_ns": time.time_ns(),
-                    })
+                    event = {"type": "open", "id": uuid.uuid4().hex, "limit_microusd": LIMIT_MICROUSD,
+                             "version": version, "time_ns": time.time_ns()}
+                    if version == 2:
+                        event.update(limit_microusd=V4_LIMIT_MICROUSD, authorization=_V4_AUTHORIZATION)
+                    cls._append(guard, journal, hashlib.sha256(), event)
                 directory = os.open(path.parent, os.O_RDONLY)
                 try:
                     os.fsync(directory)
@@ -117,8 +141,13 @@ class Budget:
                         event = json.loads(line)
                         kind, identity = event["type"], event["id"]
                         if n == 0:
-                            if kind != "open" or event["version"] != 1 or event["limit_microusd"] != LIMIT_MICROUSD:
-                                raise BudgetError("费用上限或账本版本不匹配")
+                            limit = _amount(event["limit_microusd"])
+                            version = _amount(event["version"])
+                            legacy = version == 1 and limit == LIMIT_MICROUSD
+                            v4 = (version == 2 and limit == V4_LIMIT_MICROUSD
+                                  and event.get("authorization") == _V4_AUTHORIZATION)
+                            if kind != "open" or not (legacy or v4):
+                                raise BudgetError("费用上限、授权或账本版本不匹配")
                             ledger_id = hashlib.sha256(line).hexdigest()
                         elif kind == "limit_change":
                             if (limit != LIMIT_MICROUSD or event["from_microusd"] != limit
@@ -181,6 +210,8 @@ class Budget:
                 raise BudgetError("授权指向另一本费用账本")
             if state["limit_microusd"] == limit_microusd:
                 return
+            if state["limit_microusd"] != LIMIT_MICROUSD:
+                raise BudgetError("历史预算调整不可用于本轮独立账本")
             self._append(guard, journal, digest, {
                 "type": "limit_change", "id": _LIMIT_AUTHORIZATION, "ledger_id": expected_ledger_id,
                 "from_microusd": state["limit_microusd"], "to_microusd": limit_microusd,

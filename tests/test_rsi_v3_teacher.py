@@ -74,14 +74,15 @@ def test_menu_has_an_independent_audit_and_only_reuses_approved_cache(tmp_path):
 
 
 @pytest.mark.parametrize("first_commands", [
-    {"CLOSE": "Close the top drawer of the cabinet."},
-    {"ALIGN": "Align the gripper with the drawer front.", "CLOSE": "Close the top drawer of the cabinet."},
+    {"ALL": "Close the top drawer of the cabinet and put the black bowl on top of it."},
+    {"CLOSE": "Close the top drawer of the cabinet.",
+     "ALL": "Close the top drawer of the cabinet and put the black bowl on top of it."},
 ])
 def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, first_commands):
-    main = "close the top drawer of the cabinet"
+    main = "close the top drawer of the cabinet and put the black bowl on top of it"
     expected = {
-        "ALIGN": "move the gripper in front of the top drawer of the cabinet",
-        "PUSH": "push the top drawer of the cabinet closed",
+        "CLOSE": "close the top drawer of the cabinet",
+        "PUT": "put the black bowl on top of the cabinet",
     }
 
     def approve(commands):
@@ -119,7 +120,8 @@ def test_v4_revises_main_restating_menu_even_if_the_model_approves(tmp_path, fir
     for prompt in (calls[0], calls[2]):
         assert "原样传给 π₀.₅" in prompt and "LIBERO 风格" in prompt
         assert "起始条件和详细视觉判据" in prompt
-        assert expected["ALIGN"] in prompt and expected["PUSH"] in prompt
+        assert expected["CLOSE"] in prompt and expected["PUT"] in prompt
+        assert "move the gripper" not in prompt
     for prompt in (calls[1], calls[3]):
         assert "短动作句" in prompt and "可见终点" in prompt
     trace = menu_trace(teacher)

@@ -45,13 +45,14 @@ flags.DEFINE_bool("libero_experiment_v4", False, "Use the synchronous fourth-ver
 flags.DEFINE_integer("warmup_complete_episodes", 10, "V4 complete collection episodes before learning.")
 flags.DEFINE_enum("timeout_target", "terminal_zero", ["terminal_zero", "legacy_skip"],
                   "V4 critic treatment of a complete task timeout.")
-flags.DEFINE_bool("decision_enabled", False, "Consult the menu teacher every five completed blocks.")
+flags.DEFINE_bool("decision_enabled", False, "定期选令，两次选令之间持续执行选中的指令。")
 flags.DEFINE_bool("hindsight_enabled", False, "Relabel sealed LIBERO episodes and train with auxiliary BC.")
 flags.DEFINE_integer("libero_update_budget", 0, "Exact online gradient-update count for matched runs (0 = unlimited).")
 flags.DEFINE_float("lambda_sub", 1.0, "Weight of the mean subtask BC loss.")
 flags.DEFINE_integer("sub_batch_size", 4, "Number of auxiliary actor examples per update.")
 flags.DEFINE_integer("libero_eval_episodes", 10, "Number of distinct initial states in the selected evaluation split.")
-flags.DEFINE_bool("libero_sft_only", False, "Evaluate only the input pure-main-command LIBERO SFT.")
+flags.DEFINE_bool("libero_sft_only", False, "仅评估冻结的 LIBERO 基础策略，默认使用单任务 SFT，逐块引导使用官方权重。")
+flags.DEFINE_bool("libero_sft_guided", False, "第四版训练初态对照，每次官方 pi05_libero 推理前由视觉教师生成指令。")
 flags.DEFINE_bool("libero_eval_only", False, "Evaluate the latest joint LIBERO checkpoint without training.")
 
 flags.DEFINE_string("project_name", "expo-ft", "wandb project name.")
@@ -114,19 +115,21 @@ def main(_):
             f"the number of devices {jax.device_count()}"
         )
     libero = FLAGS.config_task.env_type == "libero_pro"
+    if FLAGS.libero_sft_guided and not (libero and FLAGS.libero_experiment_v4 and FLAGS.libero_sft_only):
+        raise ValueError("逐块引导仅适用于第四版的冻结基础策略评估")
     if (FLAGS.decision_enabled or FLAGS.hindsight_enabled or FLAGS.libero_manifest or FLAGS.libero_eval_only
             or FLAGS.libero_sft_only or FLAGS.libero_experiment_v3 or FLAGS.libero_experiment_v4) and not libero:
         raise ValueError("Select --config_task=configs/task/libero_pro.py for the LIBERO extensions")
     if libero:
         from expo_ft.libero_driver import load_joint_demos, read_tasks, run_training, validate_v3_run, validate_v4_run
         if FLAGS.libero_sft_only and (FLAGS.resume or FLAGS.libero_eval_only or FLAGS.decision_enabled or FLAGS.hindsight_enabled):
-            raise ValueError("Use --libero_sft_only for a fresh, teacher-free SFT evaluation")
+            raise ValueError("冻结基础策略评估与在线训练、续训及终测互斥")
         if FLAGS.libero_eval_only and not FLAGS.resume:
             raise ValueError("Use --resume to evaluate a trained LIBERO checkpoint")
         if not FLAGS.run_name:
             raise ValueError("Specify --run_name for the LIBERO output directory")
         if not FLAGS.libero_manifest or not FLAGS.config.pi05_weight_loader_path:
-            raise ValueError("LIBERO requires --libero_manifest and the main-command SFT weights in --config.pi05_weight_loader_path")
+            raise ValueError("LIBERO 须指定 --libero_manifest 和 --config.pi05_weight_loader_path")
         if FLAGS.config.model_cls != "EXPOLearner" or FLAGS.delay or not FLAGS.config.actor_success_only:
             raise ValueError("Use standard EXPOLearner, delay=0 and actor_success_only with LIBERO")
         if (FLAGS.replan_steps != 5 or FLAGS.num_batch < 1 or FLAGS.step_interval < 1
@@ -223,7 +226,7 @@ def main(_):
 
     actor, actor_train_state, target_actor_params, agent_kwargs, vla_metadata = build_pi05(
         FLAGS.config, FLAGS.seed, mesh, data_sharding, replicated_sharding,
-        resuming, task_description,
+        resuming, task_description, official_libero=FLAGS.libero_sft_guided,
     )
 
     critic_camera_keys = tuple(getattr(FLAGS.config_task, "critic_camera_keys", CRITIC_CAMERA_KEYS))

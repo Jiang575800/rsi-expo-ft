@@ -82,6 +82,49 @@ def test_switches_preserve_main_replay_and_terminal_observation(decision, hindsi
     assert len(archived) == (53 if hindsight else 0)
 
 
+def test_guidance_uses_only_observed_blocks_and_resets_history_each_episode():
+    prompts, calls, rows = [], [], []
+
+    def guide(obs, main, *, episode_id, step, history):
+        calls.append((episode_id, step, int(obs["state"][0]),
+                      [(int(row["observation"]["state"][0]), row["instruction"]) for row in history]))
+        return "reach for the cup" if step == 0 else "lift the cup"
+
+    def sample(obs):
+        prompts.append(obs["prompt"])
+        return np.ones((5, 7))
+
+    for episode, end in (("a", 8), ("b", 5)):
+        result = collect_episode(TableEnv(end), sample, 5, 10, episode, rows.append, guide=guide)
+        assert result["success"]
+        assert [b["instruction"] for b in result["block_prompts"]] == prompts[-len(result["block_prompts"]):]
+    assert calls == [("a", 0, 0, []), ("a", 5, 5, [(0, "reach for the cup")]), ("b", 0, 0, [])]
+    assert prompts == ["reach for the cup", "lift the cup", "reach for the cup"]
+    assert all(row["observations"]["prompt"] == "move both cups" for row in rows)
+
+
+@pytest.mark.parametrize("interval", [1, 2, 5])
+def test_first_block_selection_is_held_until_refresh_and_can_return_to_main(interval):
+    prompts, calls = [], []
+
+    def decide(obs, main, previous, menu, *, step, episode_id):
+        calls.append((step, previous))
+        return "CUP" if not step else "MAIN"
+
+    def sample(obs):
+        prompts.append(obs["prompt"])
+        return np.ones((5, 7))
+
+    env = TableEnv(5 * interval + 1)
+    result = collect_episode(env, sample, 5, 100, "ep", lambda _: None,
+                             menu={"MAIN": env.main_command, "CUP": "lift cup"}, decide=decide,
+                             decision_interval_blocks=interval, decide_on_reset=True)
+    assert calls == [(0, "MAIN"), (interval * 5, "CUP")]
+    assert prompts == ["lift cup"] * interval + [env.main_command]
+    assert [block["instruction"] for block in result["block_prompts"]] == prompts
+    assert [block["queried"] for block in result["block_prompts"]] == [True] + [False] * (interval - 1) + [True]
+
+
 def test_sub_batch_keeps_actual_actions_and_uses_training_transforms_once():
     real = np.arange(70, dtype="float32").reshape(10, 7)
     s = {

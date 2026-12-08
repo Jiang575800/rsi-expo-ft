@@ -25,7 +25,7 @@ MAX_BYTES = 96 * 1024**2
 TTL = 1200
 HEARTBEAT_MAX_AGE = 45
 HEARTBEAT_GRACE = 5
-OPERATIONS = {"menu", "decision", "annotate"}
+OPERATIONS = {"menu", "decision", "annotate", "guide"}
 MODEL = BUDGET_MODEL
 DECISION_BACKEND = {"api": DECISION_API, "model": DECISION_MODEL}
 

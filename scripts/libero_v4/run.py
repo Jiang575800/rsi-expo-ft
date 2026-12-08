@@ -1,6 +1,7 @@
-"""用本任务成功示范训练或核验 LoRA 起点，供两个第四版在线组独立使用。"""
+"""第四版官方权重全引导对照、示范微调及四组在线消融。"""
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -11,10 +12,14 @@ import sys
 
 from expo_ft.env.libero_gpu import SIX_GPU_BOTH, configure_egl
 from scripts.libero_v3.run import ROOT, checkpoint_sha256, final_sft_params, git, json_once, sha256, verify_official
-from scripts.libero_v4.paired import record_paired_result
+from scripts.libero_v4.paired import record_guidance_result, record_paired_result
 
 
 ARMS = {"baseline": {"decision": False, "hindsight": False}, "both": {"decision": True, "hindsight": True}}
+RUN_ARMS = {**ARMS, "decision": {"decision": True, "hindsight": False},
+            "hindsight": {"decision": False, "hindsight": True}}
+TEACHER_ARMS = ("decision", "hindsight", "both")
+SFT_EVALUATIONS = ("sft-eval", "sft-guided")
 
 
 def load_config(path):
@@ -70,10 +75,16 @@ def build_commands(spec, output, params, official):
     flags.update({f"config.{key}": value for key, value in model.items()})
     common = [sys.executable, "-u", "train_pi_robo.py", "--config_task=configs/task/libero_pro.py",
               "--config=configs/model/expo_ft_libero_v4_config.py", "--libero_experiment_v4"]
-    commands = {"sft": [sys.executable, "-m", "scripts.libero_v3.sft", str(output / "sft-manifest.json")],
-                "sft-eval": [*common, *(f"--{k}={v}" for k, v in flags.items()), "--run_name=sft-eval",
-                             "--libero_sft_only", f"--libero_eval_episodes={spec['sft_gate']['episodes']}"]}
-    for arm, switches in spec["arms"].items():
+    commands = {"sft": [sys.executable, "-m", "scripts.libero_v3.sft", str(output / "sft-manifest.json")]}
+    for stage in SFT_EVALUATIONS:
+        eval_flags = flags.copy()
+        if stage == "sft-guided":
+            eval_flags["config.pi05_weight_loader_path"] = official / "params"
+            eval_flags["config.pi05_lora"] = False
+        commands[stage] = [*common, *(f"--{k}={v}" for k, v in eval_flags.items()), f"--run_name={stage}",
+                           "--libero_sft_only", f"--libero_eval_episodes={spec['sft_gate']['episodes']}"]
+    commands["sft-guided"].append("--libero_sft_guided")
+    for arm, switches in RUN_ARMS.items():
         arm_flags = flags
         if arm == "both" and (override := spec.get("both_online")) is not None:
             arm_flags = dict(flags, libero_manifest=output / "task-both.json")
@@ -103,9 +114,10 @@ def sft_identity(spec, norm_sha256, assets_lock_sha256):
                 norm_sha256=norm_sha256, official_assets_lock_sha256=assets_lock_sha256)
 
 
-def record_sft_plan(config, spec, output, demo_root, official, openpi):
+def record_sft_plan(config, spec, output, demo_root, official, openpi, *, guided_probe=False):
     config_key = config.relative_to(ROOT).as_posix()
-    if (git(ROOT, "status", "--porcelain", "--untracked-files=no") or
+    dirty = git(ROOT, "status", "--porcelain", "--untracked-files=no")
+    if ((dirty and not guided_probe) or
             git(ROOT, "show", f"HEAD:{config_key}") != config.read_text().strip()):
         raise ValueError("请使用已提交的代码和实验配置")
     if (git(openpi, "rev-parse", "HEAD") != spec["openpi_revision"] or
@@ -131,6 +143,10 @@ def record_sft_plan(config, spec, output, demo_root, official, openpi):
                     lerobot_home=str(output / "lerobot"), sft_resume_if_interrupted=True,
                     sft_repo_id=f"rsi-v4/{spec['experiment_id']}-{config_digest[:12]}",
                     sft_identity=sft_identity(spec, norm_digest, lock_digest))
+    if dirty:
+        # 仅独立试跑可在提交前验证，代码变动后须使用新的试跑目录。
+        patch = git(ROOT, "diff", "--binary", "HEAD")
+        manifest["probe_diff_sha256"] = hashlib.sha256(patch.encode()).hexdigest()
     resources = spec["environment_provenance"]
     entry = dict(task, demo_path=str(demo), bddl_sha256=resources["bddl_sha256"], init_sha256=resources["init_sha256"],
                  fsdp_devices=spec["fsdp_devices"], **spec["gpu"])
@@ -250,7 +266,8 @@ def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
     review = v4_menu_review(stage_dir, task["main_command"])
     path = stage_dir / "menu-review.json"
     json_once(path, review)
-    lines = [f"双开待审核 · {task['id']}", f"主命令  {review['main_command']}"]
+    label = {"decision": "仅在线选令", "hindsight": "仅重标注"}.get(stage_dir.name, "双开")
+    lines = [f"{label}待审核 · {task['id']}", f"主命令  {review['main_command']}"]
     for index, row in enumerate(review["subtasks"], start=1):
         lines.append(f"{index}. {row['subtask_id']}  {row['instruction']}")
     lines.extend((f"菜单回执  {path}", f"确认后启动参数  --approve-menu={review['approval']}"))
@@ -275,26 +292,30 @@ def configure_stage_gpus(env, spec, stage):
 def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=None, fixed_candidate=None):
     spec = manifest["experiment"]
     stage_dir = output / "runs" / stage
-    result = stage_dir / ("sft-evaluation.json" if stage == "sft-eval" else "evaluation.json")
+    result = stage_dir / ("sft-evaluation.json" if stage in SFT_EVALUATIONS else "evaluation.json")
     receipt = output / f"{stage}.complete.json"
     previous = None
     if receipt.exists():
         previous = json.loads(receipt.read_text())
         if not result.is_file() or previous.get("evaluation_sha256") != sha256(result):
             raise ValueError(f"阶段回执与逐局评估不符：{result}")
-        if stage != "sft-eval":
+        if stage not in SFT_EVALUATIONS:
             return previous
     else:
         stage_dir.mkdir(parents=True, exist_ok=True)
         env = openpi_environment(manifest)
         env.update(WANDB_MODE="disabled", RSI_RENDER_REPORT=str(stage_dir / "renderer.json"))
         configure_stage_gpus(env, spec, stage)
-        if stage == "both":
+        if stage == "sft-guided":
+            assets = json.loads((ROOT / "configs/experiments/libero_v3/pi05-libero-assets.json").read_text())
+            verify_official(Path(manifest["official_params"]).parent, assets)
+        if stage in TEACHER_ARMS or stage == "sft-guided":
             env.pop("RSI_TEACHER_QUEUE", None)
             env.update(RSI_TEACHER_TRANSPORT=spec["teacher"]["transport"], RSI_TEACHER_MODEL=spec["teacher"]["responses_model"],
                        RSI_TEACHER_MENU_DIR=str(stage_dir / "menus"))
             if not env.get("RSI_TEACHER_PROXY") or not env.get("RSI_TEACHER_BUDGET"):
-                raise ValueError("双开需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
+                raise ValueError("视觉教师需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
+        if stage in TEACHER_ARMS:
             if menu_approval is None:
                 preview_both_menu(stage_dir, spec["task"], spec["teacher"], fixed_candidate=fixed_candidate)
                 return None
@@ -309,8 +330,12 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=No
     proof = dict(stage=stage, artifact=str(result), evaluation_sha256=sha256(result))
     if stage == "sft-eval":
         proof.update(sft_gate_result(result, manifest))
-        if previous is not None and previous != proof:
-            raise ValueError("SFT 门槛回执与当前权重、逐局结果或通过条件不符")
+    elif stage == "sft-guided":
+        proof.update(record_guidance_result(output, spec, result), policy="official_pi05_libero",
+                     official_assets_lock_sha256=manifest["official_assets_lock_sha256"],
+                     baseline_sft_params_sha256=manifest["sft_params_sha256"])
+    if previous is not None and previous != proof:
+        raise ValueError("SFT 门槛或引导回执与当前权重、逐局结果或通过条件不符")
     json_once(receipt, proof)
     return proof
 
@@ -318,7 +343,7 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=No
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("stage", choices=("check", "prepare", "sft", *ARMS, "sft-eval", "all"))
+    parser.add_argument("stage", choices=("check", "prepare", "sft", *RUN_ARMS, *SFT_EVALUATIONS, "all"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--demo-root", type=Path)
     parser.add_argument("--official-checkpoint", type=Path, help="官方 pi05_libero 目录，训练 SFT 时须含完整参数")
@@ -342,10 +367,10 @@ def main():
         spec["both_online"] = SIX_GPU_BOTH.copy()
     if args.render_gpu is not None:
         spec["gpu"]["render_gpu"] = args.render_gpu
-    if args.resume and args.stage not in ARMS:
+    if args.resume and args.stage not in RUN_ARMS:
         parser.error("--resume 须指定一个在线组")
-    if (args.approve_menu is not None or args.menu_candidate is not None) and args.stage not in ("both", "all"):
-        parser.error("菜单选项只用于包含双开的阶段")
+    if (args.approve_menu is not None or args.menu_candidate is not None) and args.stage not in (*TEACHER_ARMS, "all"):
+        parser.error("菜单选项仅用于教师阶段")
     fixed_candidate = None
     if args.menu_candidate is not None:
         fixed_candidate = json.loads(args.menu_candidate.read_text(encoding="utf-8"))
@@ -364,7 +389,8 @@ def main():
     with (output / ".run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         official = args.official_checkpoint.resolve()
-        plan = record_sft_plan(config, spec, output, args.demo_root.resolve(), official, args.openpi_root.resolve())
+        plan = record_sft_plan(config, spec, output, args.demo_root.resolve(), official, args.openpi_root.resolve(),
+                               guided_probe=args.stage == "sft-guided")
         params, digest, identity = ensure_sft(output, plan, args.sft_receipt, args.sft_params,
                                              train=args.stage in ("sft", "all"), lock_fd=lock.fileno())
         manifest = dict(plan, sft_final_params=str(params), sft_params_sha256=digest, sft_identity=identity,
@@ -379,6 +405,11 @@ def main():
                  f"（成功 {gate['min_successes']}–{gate['max_successes']} 局，优先 3–5 局）")
         if args.stage == "sft-eval":
             print(score, flush=True)
+            return
+        if args.stage == "sft-guided":
+            guided = run_stage(args.stage, output, manifest, False, lock_fd=lock.fileno())
+            print(f"同一组 {gate['episodes']} 局，主命令成功 {gate['successes']} 局，全引导成功 {guided['successes']} 局。"
+                  f"共执行 {guided['total']} 条子命令，去重后 {guided['unique']} 条。", flush=True)
             return
         if not gate["passed"]:
             raise SystemExit(score)

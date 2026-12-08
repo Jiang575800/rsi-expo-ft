@@ -1,4 +1,4 @@
-"""Fixed task menus, causal rollout decisions and whole-episode visual annotations."""
+"""逐块视觉拆解、固定菜单选令与整局视觉重标注。"""
 
 import base64
 import hashlib
@@ -39,8 +39,8 @@ _V4_MENU_CONTRACT = "rsi-v4-menu-2"
 _V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-2"
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _PROMPTS_PATH = Path(__file__).with_name("teacher_prompts.toml")
-_OUTPUT_LIMITS = {"menu": 512, "annotate": 768}
-_ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536}
+_OUTPUT_LIMITS = {"menu": 512, "annotate": 768, "guide": 128}
+_ASTRA_OUTPUT_LIMITS = {"menu": 1024, "annotate": 1536, "guide": 512}
 _ASTRA_CONTEXT = 1_050_000
 
 
@@ -177,12 +177,49 @@ def _audit_outcome(audit, subcommands):
     return "approved", reason, []
 
 
+def instruction_key(text):
+    """归并大小写、空白和标点差异，保留单词与数字顺序。"""
+    return tuple(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def _guide_instruction(result):
+    """只校验回执格式，旧实验的原句仍需按原样复算。"""
+    if not isinstance(result, dict) or set(result) != {"instruction"} or not isinstance(result["instruction"], str):
+        raise ValueError("动态教师需要返回单条指令")
+    instruction = result["instruction"].strip()
+    if (len(instruction) > 160 or len(instruction.split()) > 20
+            or not re.fullmatch(r"[A-Za-z][A-Za-z0-9 '-]*[.]?", instruction)):
+        raise ValueError("动态教师须返回一条简短英文动作指令")
+    if instruction_key(instruction) == ("main",):
+        raise ValueError("动态教师须返回指令原文，不能返回菜单编号 MAIN")
+    return instruction
+
+
+_LIBERO_ACTION = r"(?:pick up|put|place|open|close|push|turn on|turn off|stack)"
+
+
+def _libero_guide_instruction(result):
+    """仅对新生成的指令应用 LIBERO 风格约束，允许原子任务沿用原句。"""
+    text = " ".join(_guide_instruction(result).lower().removesuffix(".").split())
+    if not re.match(rf"{_LIBERO_ACTION} [a-z0-9]", text):
+        raise ValueError("请用 LIBERO 物体操作动词开头并指明对象")
+    if re.search(r"\b(?:robots?|grippers?|arms?|hands?|wrists?|fingers?|end[ -]?effectors?|until|then|both)\b", text):
+        raise ValueError("请只描述单个物体操作，省略机械臂动作和执行条件")
+    # 同一物体的抓放是常见的单个技能。颜色和位置描述中的 and 也应保留。
+    check = text
+    if text.startswith("pick up "):
+        check = re.sub(r" and (?:place|put) it ", " ", text, count=1)
+    if re.search(rf"\band {_LIBERO_ACTION}\b", check):
+        raise ValueError("请只给出当前阶段的动作")
+    return text
+
+
 def _v4_menu_error(menu):
     subcommands = [command for key, command in menu.items() if key != "MAIN"]
     if len(subcommands) < 2:
         return "至少需要两条不同动作阶段的子命令"
-    normalized = [tuple(re.findall(r"[^\W_]+", text.casefold())) for text in subcommands]
-    main = tuple(re.findall(r"[^\W_]+", menu["MAIN"].casefold()))
+    normalized = [instruction_key(text) for text in subcommands]
+    main = instruction_key(menu["MAIN"])
     if main in normalized:
         return "子命令复述了主命令，须写明具体的阶段动作与结束状态"
     if () in normalized or len(set(normalized)) != len(normalized):
@@ -234,6 +271,13 @@ def require_v4_menu_approval(run_dir, main_command, approval):
     if approval != review["approval"] or read_json(path) != review:
         raise ValueError("确认摘要与本次预览菜单不符，请核对后再启动双开")
     return _parse_menu(main_command, {"subtasks": review["subtasks"]})
+
+
+def _robot_state(observation):
+    state = np.asarray(observation["state"], dtype=np.float32)
+    if state.shape != (8,) or not np.isfinite(state).all():
+        raise ValueError("Expected a finite 8-dimensional LIBERO state")
+    return state.tolist()
 
 
 def _panel(observation):
@@ -326,15 +370,15 @@ class Teacher:
             return json.load(response)
 
     def request_api(self, operation, content, schema):
-        """The wire format carries a choice menu for decision and an output schema for menu/annotate."""
+        """The wire format carries a choice menu for decision and an output schema for Responses."""
         if operation == "decision":
             return self._decisions(content, schema)
         return self._responses(operation, content, schema)
 
     def _decisions(self, content, menu):
         """Ask one fixed-menu choice question using the current text and camera evidence."""
-        if not isinstance(menu, dict) or "MAIN" not in menu or not 2 <= len(menu) <= 255:
-            raise ValueError("Decisions requires a menu of 2 to 255 choices including MAIN")
+        if not isinstance(menu, dict) or not 2 <= len(menu) <= 255:
+            raise ValueError("Decisions requires 2 to 255 choices")
         if not all(isinstance(label, str) and isinstance(text, str) for label, text in menu.items()):
             raise ValueError("Expected text menu IDs and instructions")
         # Only credentials configured for OpenAI may be sent to this official endpoint.
@@ -348,7 +392,11 @@ class Teacher:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
         prompts = self._prompts["decision"]
         instructions = prompts["instructions"]
-        if self.menu_contract == _V4_MENU_CONTRACT:
+        if "MAIN" not in menu:
+            instructions = prompts["subtasks_only"]
+            if json.loads(content[0]["text"]).get("subtasks_only") != digest(instructions):
+                raise ValueError("子任务选令缺少匹配的提示版本")
+        elif self.menu_contract == _V4_MENU_CONTRACT:
             instructions += prompts["v4"]
         question = {
             "type": "choice",
@@ -422,7 +470,7 @@ class Teacher:
 
     def _responses(self, operation, content, schema):
         if operation not in _OUTPUT_LIMITS:
-            raise ValueError("Responses handles menu and annotate operations")
+            raise ValueError("Unknown Responses operation")
         endpoint = self.endpoint
         official = _is_official_endpoint(endpoint)
         key = self.api_key or os.environ.get("RSI_TEACHER_API_KEY")
@@ -648,16 +696,55 @@ class Teacher:
             write_json(path, record)
             return menu
 
-    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step):
-        if menu.get("MAIN") != main_command or previous_id not in menu:
+    def guide(self, observation, main_command, *, episode_id, step, history):
+        """按当前观测生成一条动作指令。相同局、控制步与输入复用平台代理的请求回执。"""
+        if not isinstance(main_command, str) or not main_command.strip() or type(step) is not int or step < 0:
+            raise ValueError("需要主命令和非负控制步")
+        timeline = []
+        frames = []
+        previous = -1
+        for i, item in enumerate(history):
+            when, instruction = item["step"], item["instruction"]
+            if (type(when) is not int or not previous < when < step or (i == 0 and when != 0)
+                    or not isinstance(instruction, str) or not instruction.strip()):
+                raise ValueError("指令历史须从第 0 步开始，按时间严格递增且早于当前观测")
+            timeline.append({"step": when, "instruction": instruction})
+            # 保留初始对象身份和最近两次动作前的画面，短历史中同一帧只传一次。
+            if i == 0 or i >= len(history) - 2:
+                frames.append((when, item["observation"]))
+            previous = when
+        if step and not timeline:
+            raise ValueError("非首块请求缺少此前的指令历史")
+        context = {"main": main_command, "episode_id": episode_id, "step": step, "history": timeline}
+        content = [_text(self._prompts["guide"]["instructions"]), _text(json.dumps(context, ensure_ascii=False))]
+        frames.append((step, observation))
+        for when, obs in frames:
+            content.extend([_text(json.dumps({"step": when, "robot_state": _robot_state(obs)})), _panel(obs)])
+        schema = _object(instruction={"type": "string"})
+        result = self.request("guide", content, schema)
+        try:
+            return _libero_guide_instruction(result)
+        except ValueError as error:
+            # 仅对已收到的无效指令纠正一次，原样重发会命中同一份缓存回执。
+            revised = [*content, _text(f'{error}。{self._prompts["guide"]["correct"]}')]
+            return _libero_guide_instruction(self.request("guide", revised, schema))
+
+    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step, subtasks_only=False):
+        choices = {k: v for k, v in menu.items() if k != "MAIN"} if subtasks_only else menu
+        if subtasks_only and not 2 <= len(choices) <= 255:
+            raise ValueError("仅子任务模式要求 2 至 255 个子命令")
+        if menu.get("MAIN") != main_command or (previous_id not in choices and not (
+                subtasks_only and step == 0 and previous_id is None)):
             raise ValueError("Decision and menu belong to different tasks")
-        state = np.asarray(observation["state"], dtype=np.float32)
-        if state.shape != (8,) or not np.isfinite(state).all():
-            raise ValueError("Expected a finite 8-dimensional LIBERO state")
         context = {"main": main_command, "previous_id": previous_id,
-                   "step": step, "robot_state": state.tolist()}
+                   "step": step, "robot_state": _robot_state(observation)}
         image = _panel(observation)
-        key = digest([DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)])
+        identity = [DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)]
+        if subtasks_only:
+            version = digest(self._prompts["decision"]["subtasks_only"])
+            context.update(episode_id=episode_id, subtasks_only=version)
+            identity.append(version)
+        key = digest(identity)
         signature = digest([context, hashlib.sha256(image["image_url"].encode("ascii")).hexdigest()])
         path = self.root / "decisions" / (key + ".json")
         with locked(path.with_suffix(".lock")):
@@ -665,19 +752,21 @@ class Teacher:
                 record = read_json(path)
                 if record["input_hash"] != signature:
                     raise ValueError("Conflicting replay of an existing decision")
+                if subtasks_only and (record["failure"] or record["local_only"] or record["id"] not in choices):
+                    raise ValueError("已有回执不是有效的子任务选令")
                 return record["id"]
-            local_only = len(menu) == 1 or len(menu) > 255
+            local_only = len(choices) == 1 or len(choices) > 255
             chosen, failure = "MAIN", None
-            if len(menu) > 255:
+            if len(choices) > 255:
                 failure = "TooManyChoices"
             elif not local_only:
                 try:
-                    result = self.request("decision", [_text(json.dumps(context, ensure_ascii=False)), image], menu)
-                    if not isinstance(result, dict) or set(result) != {"subtask_id"} or result["subtask_id"] not in menu:
+                    result = self.request("decision", [_text(json.dumps(context, ensure_ascii=False)), image], choices)
+                    if not isinstance(result, dict) or set(result) != {"subtask_id"} or result["subtask_id"] not in choices:
                         raise ValueError("Invalid decision")
                     chosen = result["subtask_id"]
                 except (OSError, ValueError, TypeError, RuntimeError) as exc:
-                    if self.v3_horizon is not None and isinstance(exc, (OSError, RuntimeError)):
+                    if subtasks_only or (self.v3_horizon is not None and isinstance(exc, (OSError, RuntimeError))):
                         raise
                     failure = type(exc).__name__
             write_json(path, {"episode": episode_id, "step": step, "menu_version": digest(menu),

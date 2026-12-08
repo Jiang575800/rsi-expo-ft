@@ -15,3 +15,4 @@ assets/
 client/.venv/
 
 log/
+/expo_ft/subtasks/ak.json

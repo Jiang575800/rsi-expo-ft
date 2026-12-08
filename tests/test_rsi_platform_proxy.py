@@ -203,3 +203,44 @@ def test_menu_recovers_interrupted_audit_without_repeating_paid_candidate(servic
         assert service.budget.status()["settled"] == 2
     finally:
         resumed.close()
+
+
+def test_v4_guide_counts_the_same_wire_input_and_reuses_paid_receipt(service, tmp_path, monkeypatch):
+    import numpy as np
+    from expo_ft.subtasks.budget import BudgetExceeded
+
+    budget = Budget.initialize_v4(tmp_path / "round.jsonl")
+    monkeypatch.setenv("RSI_TEACHER_BUDGET", str(budget.path))
+    main = "close the top drawer of the cabinet"
+    obs = {"image": np.zeros((2, 2, 3), np.uint8), "wrist_image": np.ones((2, 2, 3), np.uint8),
+           "state": np.zeros(8, np.float32)}
+    service.server.outputs.append({"instruction": main})
+    for _ in range(2):
+        teacher = service.teacher()
+        try:
+            assert teacher.guide(obs, main, episode_id="trial", step=0, history=[]) == main
+        finally:
+            teacher.close()
+    (count_path, count), (paid_path, paid) = service.server.calls
+    assert (count_path, paid_path) == ("/v1/responses/input_tokens", "/v1/responses")
+    assert count == {key: paid[key] for key in ("model", "input", "text", "reasoning")}
+    assert paid["model"] == "gpt-6.2-astra" and paid["max_output_tokens"] == 512
+    assert paid["service_tier"] == "default" and paid["store"] is False
+    assert paid["prompt_cache_options"] == {"mode": "explicit"} and "tools" not in paid
+    assert paid["text"]["format"]["name"] == "guide"
+    assert paid["input"][0]["content"][-1]["image_url"].startswith("data:image/png;base64,")
+    _, reserved, settled = [json.loads(line) for line in budget.path.read_text().splitlines()]
+    assert reserved["operation"] == "guide" and reserved["bound_microusd"] == 21_792
+    assert settled["actual_microusd"] == 1_200
+    assert budget.status()["remaining_microusd"] == 19_998_800
+    receipt = budget.reserve(19_998_800 - 21_791, operation="guide")
+    budget.settle_upper_bound(receipt, request_digest="a" * 64)
+    teacher = service.teacher()
+    try:
+        with pytest.raises(BudgetExceeded):
+            teacher.guide(obs, main, episode_id="another", step=0, history=[])
+    finally:
+        teacher.close()
+    assert [path for path, _ in service.server.calls] == [count_path, paid_path, count_path]
+    assert budget.status()["remaining_microusd"] == 21_791
+    assert service.budget.status()["reservations"] == 0

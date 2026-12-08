@@ -3,6 +3,7 @@
 import dataclasses
 import functools
 from functools import partial
+from pathlib import Path
 from typing import Any, Dict, NamedTuple, Optional, Tuple, Union
 
 import flax.nnx as nnx
@@ -387,16 +388,45 @@ def _jitted_pack_observation(transformed_inputs):
 
 
 def build_pi05(config, seed, mesh, data_sharding, replicated_sharding,
-               resume, default_prompt):
+               resume, default_prompt, *, official_libero=False):
     """Build Pi05 actor, train state, target params, and metadata from agent config.
 
     Returns (actor, actor_train_state, target_actor_params, agent_kwargs, metadata)
     where metadata is a dict with action_horizon, resize_size, freeze_encoder
     ready to pass into EXPOLearner.create().
+    official_libero 仅用于推理，返回的状态不含优化器，目标参数与采集参数共享。
     """
     from expo_ft.utils.train_utils import build_pi05_config
+
+    if official_libero:
+        params_dir = Path(config.pi05_weight_loader_path)
+        if (resume or config.pi05_config_name != "pi05_libero" or config.pi05_lora is not False
+                or config.pi05_asset_id != "physical-intelligence/libero" or params_dir.name != "params"
+                or Path(config.pi05_assets_dir).resolve() != (params_dir.parent / "assets").resolve()):
+            raise ValueError("逐块引导须使用同一官方 pi05_libero 目录的 params 和 assets，禁用 LoRA 与续训")
+
     agent_kwargs, pi05_train_config, pi05_resize_size, _ = build_pi05_config(config)
     freeze_encoder = agent_kwargs.pop("freeze_pi05_encoder", False)
+    metadata = dict(
+        action_horizon=pi05_train_config.model.action_horizon,
+        resize_size=pi05_resize_size,
+        freeze_encoder=freeze_encoder,
+    )
+
+    if official_libero:
+        # 官方策略仅推理，直接恢复到采集卡，不分配全参优化器、EMA 或第二套目标模型。
+        actor = Pi05Agent(
+            train_config=pi05_train_config, mesh=mesh, train_state_sharding=None,
+            data_sharding=data_sharding, replicated_sharding=replicated_sharding,
+            default_prompt=default_prompt, freeze_pi05_encoder=freeze_encoder,
+        )
+        if actor.data_config.norm_stats is None:
+            raise ValueError("官方 pi05_libero 归一化统计缺失")
+        params = _model.restore_params(params_dir, dtype=jnp.bfloat16, sharding=actor.infer_sharding)
+        # OpenPI 默认会丢弃额外叶子，严格匹配可识别误传的单任务 LoRA 检查点。
+        model = pi05_train_config.model.load(params, remove_extra_params=False)
+        state = _InferenceState(*nnx.split(model))
+        return actor, state, state.params, agent_kwargs, metadata
 
     rng = jax.random.PRNGKey(seed)
     init_rng, rng = jax.random.split(rng)
@@ -418,11 +448,6 @@ def build_pi05(config, seed, mesh, data_sharding, replicated_sharding,
     else:
         target_actor_params = actor.init_target_params(target_rng, resume=resume)
 
-    metadata = dict(
-        action_horizon=pi05_train_config.model.action_horizon,
-        resize_size=pi05_resize_size,
-        freeze_encoder=freeze_encoder,
-    )
     return actor, actor_train_state, target_actor_params, agent_kwargs, metadata
 
 
@@ -434,7 +459,7 @@ class Pi05Agent(Model):
         *,
         train_config: Any,
         mesh: jax.sharding.Mesh,
-        train_state_sharding: jax.sharding.NamedSharding,
+        train_state_sharding: jax.sharding.NamedSharding | None,
         data_sharding: jax.sharding.NamedSharding,
         replicated_sharding: jax.sharding.NamedSharding,
         default_prompt: str,

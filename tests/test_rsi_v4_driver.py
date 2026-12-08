@@ -154,6 +154,77 @@ def test_sft_only_driver_uses_train_split_only_for_v4(monkeypatch, tmp_path):
     assert observed == [(30, "test"), (10, "train")]
 
 
+def test_guided_sft_pairs_ten_frozen_rollouts_and_records_every_prompt(tmp_path, monkeypatch):
+    import json
+
+    from expo_ft import libero_driver, subtasks
+    from expo_ft.env import libero_pro_adapter
+
+    pytest.importorskip("jax")
+    flags = SimpleNamespace(libero_experiment_v4=True, libero_sft_only=True, checkpoint_buffer=False,
+                            config=SimpleNamespace(td_candidate_mode="filtered_seed"),
+                            libero_eval_episodes=10, seed=42, replan_steps=5)
+    first = "close the top drawer of the cabinet"
+    second = "put the black bowl on top of the cabinet"
+    task = SimpleNamespace(id="drawer", main_command=first + " and put the black bowl on top of it", config=SimpleNamespace(
+        train_suite="libero_90", train_init_ids=list(range(14)), train_max_episode_steps=50))
+    events, prompts, keys = [], [], []
+
+    class Env:
+        main_command = task.main_command
+
+        def __init__(self, config, *, seed, split):
+            assert (seed, split) == (42, "train")
+
+        def reset(self, init_id):
+            self.t = 0
+            self.init_id = init_id
+            return self.observe()
+
+        def observe(self):
+            image = np.full((2, 2, 3), self.t, np.uint8)
+            return {"image": image, "wrist_image": image, "state": np.full(8, self.init_id)}
+
+        def step(self, action):
+            self.t += 1
+            return self.observe(), 0., False, self.t == 50
+
+        def close(self):
+            pass
+
+    class Agent:
+        _infer_cache = {}
+
+        def replace(self, *, rng):
+            keys.append(rng.tolist())
+            return self
+
+        def sample_actions(self, obs, *, only_base_actions):
+            assert only_base_actions
+            prompts.append(obs["prompt"])
+            return np.zeros((10, 7)), self, {}
+
+    def respond(operation, content, schema):
+        assert operation == "guide"
+        events.append(json.loads(content[1]["text"])["step"])
+        return {"instruction": first if events[-1] < 25 else second}
+
+    teacher = subtasks.Teacher(tmp_path, request=respond)
+    monkeypatch.setattr(subtasks, "Teacher", lambda **kwargs: teacher)
+    monkeypatch.setattr(libero_pro_adapter, "LiberoProEnv", Env)
+    for enabled in (False, True):
+        flags.libero_sft_guided = enabled
+        out = tmp_path / str(enabled)
+        libero_driver.run_training(flags, [task], Agent(), None, None, None, out, 0)
+        data = json.loads((out / "sft-evaluation.json").read_text())
+        assert data["teacher_calls"] == (100 if enabled else 0)
+        assert [t["init_id"] for t in data["tasks"]["drawer"]["trials"]] == list(range(10))
+    assert keys[:10] == keys[10:]
+    assert events == list(range(0, 50, 5)) * 10
+    assert prompts == [task.main_command] * 100 + ([first] * 5 + [second] * 5) * 10
+    assert [b["instruction"] for t in data["tasks"]["drawer"]["trials"] for b in t["block_prompts"]] == prompts[100:]
+
+
 @pytest.mark.parametrize("tail_steps", [0, 14], ids=["evaluate-next", "rollout-next"])
 def test_real_host_loop_warmup_cache_optimizer_and_committed_recovery(tmp_path, monkeypatch, tail_steps):
     """运行宿主入口，以确定性控制器和模型替身检查实际结算与检查点。"""

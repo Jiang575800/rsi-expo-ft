@@ -26,6 +26,8 @@ def collect_episode(
     menu=None,
     decide=None,
     decision_interval_blocks=5,
+    decide_on_reset=False,
+    guide=None,
     archive=None,
     reset_id=None,
     timeout_target=None,
@@ -35,6 +37,8 @@ def collect_episode(
         raise ValueError("Expected positive replan interval and interaction budget")
     if decision_interval_blocks < 1:
         raise ValueError("Teacher decision interval must be positive")
+    if guide is not None and (decide is not None or archive is not None):
+        raise ValueError("逐块自由生成只用于独立评估，不能混用固定菜单选令或重标注")
     if timeout_target not in (None, "terminal_zero", "legacy_skip"):
         raise ValueError(f"Unknown timeout_target {timeout_target}")
     end_reason = None
@@ -47,9 +51,11 @@ def collect_episode(
     active = "MAIN"
     steps = blocks = 0
     decisions = []
+    history, block_prompts = [], []
     terminated = truncated = False
     while steps < budget and not (terminated or truncated):
-        if decide is not None and blocks and blocks % decision_interval_blocks == 0:
+        refresh = decide is not None and (decide_on_reset or blocks > 0) and blocks % decision_interval_blocks == 0
+        if refresh:
             try:
                 active = decide(obs, main, active, menu, episode_id=episode_id, step=steps)
             except (OSError, RuntimeError):
@@ -57,7 +63,14 @@ def collect_episode(
                     writer.save_partial()
                 raise
             decisions.append({"step": steps, "id": active})
-        plan = np.asarray(sample({**obs, "prompt": menu[active]}))
+        # active 属于当前回合，非选令块继续使用上次选中的指令。
+        instruction = menu[active]
+        if guide is not None:
+            instruction = guide(obs, main, episode_id=episode_id, step=steps, history=history)
+            history.append(dict(step=steps, observation=obs, instruction=instruction))
+        if guide is not None or decide is not None:
+            block_prompts.append(dict(step=steps, instruction=instruction, queried=guide is not None or refresh))
+        plan = np.asarray(sample({**obs, "prompt": instruction}))
         if plan.ndim != 2 or plan.shape[1] != 7 or len(plan) < replan_steps:
             raise ValueError(f"Invalid action plan shape {plan.shape}")
         for proposed in plan[:replan_steps]:
@@ -104,6 +117,7 @@ def collect_episode(
         complete=complete,
         success=bool(terminated and reward > 0),
         decisions=decisions,
+        **({"block_prompts": block_prompts} if block_prompts else {}),
         main_command=main,
         **({"end_reason": end_reason} if timeout_target is not None else {}),
     )
@@ -214,7 +228,11 @@ def _validate_single_task(flags, tasks, *, batch_size=64, sub_batch_size=16, sft
     demo_ids = getattr(task, "demo_ids", None)
     if demo_ids is None or len(demo_ids) != 30 or len(set(demo_ids)) != 30:
         raise ValueError("单任务协议任务清单须指定 30 条不同的示范")
-    if not getattr(flags.config, "pi05_lora", False):
+    guided = getattr(flags, "libero_sft_guided", False)
+    if guided and (not flags.libero_sft_only or not getattr(flags, "libero_experiment_v4", False)
+                   or getattr(flags.config, "pi05_lora", None) is not False):
+        raise ValueError("逐块引导评估必须使用官方 π₀.₅ LIBERO 参数并关闭 LoRA")
+    if not guided and not getattr(flags.config, "pi05_lora", False):
         raise ValueError("单任务协议须使用从单任务 LoRA SFT 检查点加载的 π₀.₅")
     if flags.libero_sft_only or flags.libero_eval_only:
         return
@@ -289,14 +307,17 @@ def settle_v4_episode(state, info, warmup, interval):
     return count
 
 
-def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=False, env_factory=None):
-    """Use one shared learner with the requested split's initial states and no teacher."""
+def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=False, env_factory=None, guide=None):
+    """用同一组初态与噪声评估。逐块教师仅用于冻结 SFT 的训练初态对照。"""
     import jax
     from expo_ft.env.libero_pro_adapter import ORIGINAL_LIBERO_SUITES, episode_step_limit
 
+    if guide is not None and (not sft_only or split != "train"):
+        raise ValueError("逐块教师仅用于 SFT 训练初态对照")
     if env_factory is None:
         from expo_ft.env.libero_pro_adapter import LiberoProEnv as env_factory
     results = {}
+    teacher_calls = 0
     for tid, task in enumerate(tasks):
         fresh_per_init = getattr(task.config, f"{split}_suite", None) in ORIGINAL_LIBERO_SUITES
         env = None
@@ -330,10 +351,15 @@ def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=Fals
                     sample,
                     replan_steps,
                     episode_step_limit(task.config, split),
-                    f"eval-{tid}-{init_id}",
+                    f"guided-{task.id}-{seed}-{init_id}" if guide else f"eval-{tid}-{init_id}",
                     lambda row: None,
                     reset_id=init_id,
+                    guide=guide,
                 )
+                if guide is not None:
+                    if not info["complete"]:
+                        raise ValueError("全引导评估出现未完成的回合")
+                    teacher_calls += len(info["block_prompts"])
                 logging.info(
                     "LIBERO %s %s init=%s success=%s steps=%s",
                     split,
@@ -348,6 +374,7 @@ def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=Fals
                         "steps": info["steps"],
                         "success": info["success"],
                         "command": info["main_command"],
+                        **({"block_prompts": info["block_prompts"]} if guide is not None else {}),
                     }
                 )
         successes = sum(r["success"] for r in trials)
@@ -360,7 +387,7 @@ def evaluate(agent, tasks, episodes, seed, replan_steps, split, *, sft_only=Fals
     return dict(
         tasks=results,
         macro_success_rate=float(np.mean([x["success_rate"] for x in results.values()])),
-        teacher_calls=0,
+        teacher_calls=teacher_calls,
         sft_only=sft_only,
         split=split,
     )
@@ -395,7 +422,7 @@ def isolate_v4_uncommitted(out, start_step, attempt):
 def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_dir, start_step):
     """LIBERO synchronous host loop. All task episodes update the same EXPOLearner."""
     import jax
-    from expo_ft.env.libero_pro_adapter import LiberoProEnv, episode_step_limit
+    from expo_ft.env.libero_pro_adapter import LiberoProEnv
     from expo_ft.subtasks import EpisodeArchive, Teacher
     from expo_ft.subtasks.teacher import DECISION_API, DECISION_MODEL, require_v4_menu_approval
 
@@ -423,10 +450,20 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
 
     out = Path(log_dir)
     if getattr(flags, "libero_sft_only", False):
-        result = evaluate(rollout_agent(agent), tasks, flags.libero_eval_episodes,
-                          flags.seed, flags.replan_steps, "train" if experiment_v4 else "test", sft_only=True)
+        with ExitStack() as session:
+            options = {}
+            if getattr(flags, "libero_sft_guided", False):
+                from expo_ft.subtasks.teacher import ASTRA_62_MODEL
+
+                teacher = Teacher(root=out, model=ASTRA_62_MODEL, transport="platform_proxy")
+                session.callback(teacher.close)
+                options["guide"] = teacher.guide
+            result = evaluate(rollout_agent(agent), tasks, flags.libero_eval_episodes,
+                              flags.seed, flags.replan_steps, "train" if experiment_v4 else "test",
+                              sft_only=True, **options)
         if experiment_v4:
             result["performance"] = performance
+            result["policy"] = "official_pi05_libero" if options else "expert_lora_sft"
         write_json(out / "sft-evaluation.json", result)
         return
     enabled = flags.decision_enabled or flags.hindsight_enabled
@@ -473,9 +510,6 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
             settings["teacher_menu_approval"] = menu_approval
         if getattr(flags, "fsdp_devices", 5) != 5:
             settings["fsdp_devices"] = flags.fsdp_devices
-        if flags.decision_enabled and episode_step_limit(tasks[0].config, "train") == 60:
-            decision_interval_blocks = 2
-            settings["decision_interval_blocks"] = decision_interval_blocks
         settings.update(experiment_version=4, pi05_lora=flags.config.pi05_lora,
                         warmup_complete_episodes=flags.warmup_complete_episodes,
                         timeout_target=flags.timeout_target, max_steps=flags.max_steps,
@@ -508,8 +542,18 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
     restart_from_sft = experiment_v4 and getattr(flags, "resume", False) and not start_step and not flags.libero_eval_only
     if experiment_v4 and not flags.libero_eval_only:
         identity_path = out / "v4-host-settings.json"
-        if identity_path.exists():
-            if json.loads(identity_path.read_text()) != settings:
+        previous = json.loads(identity_path.read_text()) if identity_path.exists() else None
+        # 旧断点延续原本的首次选令时间，避免同一条曲线中途改协议。
+        if flags.decision_enabled:
+            if previous is None:
+                settings.update(decide_on_reset=True, decision_interval_blocks=1)
+            else:
+                for key in ("decide_on_reset", "decision_interval_blocks"):
+                    if key in previous:
+                        settings[key] = previous[key]
+            decision_interval_blocks = settings.get("decision_interval_blocks", 5)
+        if previous is not None:
+            if previous != settings:
                 raise ValueError("第四版续训配置与本组首次启动记录不符")
         else:
             has_history = (out / "episodes.jsonl").exists() or any((out / "checkpoints" / "buffers").glob("*.pkl"))
@@ -779,6 +823,7 @@ def run_training(flags, tasks, agent, processor, manager, save_checkpoint, log_d
                     menu=menus[tid],
                     decide=teacher.decision if flags.decision_enabled else None,
                     decision_interval_blocks=decision_interval_blocks,
+                    decide_on_reset=settings.get("decide_on_reset", False),
                     archive=archives[tid],
                     timeout_target=flags.timeout_target if experiment_v4 else None,
                 )
