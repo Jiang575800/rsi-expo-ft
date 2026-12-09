@@ -37,6 +37,7 @@ _V3_MENU_CONTRACT = "rsi-v3-menu-1"
 _V3_REVIEW_PROTOCOL = "rsi-v3-menu-retry-1"
 _V4_MENU_CONTRACT = "rsi-v4-menu-2"
 _V4_REVIEW_PROTOCOL = "rsi-v4-menu-retry-2"
+_VISUAL_MENU_CONTRACT = "rsi-v4-visual-menu-1"
 _V3_ANNOTATION_CONTRACT = "rsi-v3-contiguous-segment-1"
 _PROMPTS_PATH = Path(__file__).with_name("teacher_prompts.toml")
 _OUTPUT_LIMITS = {"menu": 512, "annotate": 768, "guide": 128}
@@ -144,6 +145,45 @@ def _parse_menu(main_command, answer):
     return menu
 
 
+def _nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+class VisualMenu(dict):
+    """保持 ID 到短指令的映射。教师说明独立存放，不进入动作监督或重标注。"""
+
+    def __init__(self, commands, guidance):
+        super().__init__(commands)
+        conditions = guidance.get("completion_conditions") if isinstance(guidance, dict) else None
+        if (not isinstance(conditions, dict) or set(conditions) != set(commands) - {"MAIN"}
+                or set(guidance) != {"task_description", "observation_guide", "completion_conditions"}
+                or not all(_nonempty(s) for s in (guidance["task_description"], guidance["observation_guide"],
+                                                 *conditions.values()))):
+            raise ValueError("视觉菜单需要任务说明、读图指南和每个子命令的完成判据")
+        self.guidance = guidance
+        self.version = digest([list(self.items()), guidance])
+
+    def validate(self):
+        if self.version != digest([list(self.items()), self.guidance]):
+            raise ValueError("视觉菜单的指令、顺序或完成判据已发生变化")
+
+
+def _parse_visual_menu(main_command, answer):
+    if (not isinstance(answer, dict) or set(answer) != {"task_description", "observation_guide", "subtasks"}
+            or not isinstance(answer["subtasks"], list)):
+        raise ValueError("缺少视觉任务说明或子命令")
+    entries, conditions = [], {}
+    for row in answer["subtasks"]:
+        if (not isinstance(row, dict) or set(row) != {"subtask_id", "instruction", "completion_condition"}
+                or not isinstance(row["subtask_id"], str)):
+            raise ValueError("每个视觉子命令都需要一条对应的完成判据")
+        entries.append(dict(subtask_id=row["subtask_id"], instruction=row["instruction"]))
+        conditions[row["subtask_id"]] = row["completion_condition"]
+    menu = _parse_menu(main_command, {"subtasks": entries})
+    return VisualMenu(menu, dict(task_description=answer["task_description"],
+                                 observation_guide=answer["observation_guide"], completion_conditions=conditions))
+
+
 def _audit_outcome(audit, subcommands):
     """纯缺项触发补审，有明确语义异议则修订。"""
     if not isinstance(audit, dict):
@@ -243,14 +283,22 @@ def _frozen_menu(record, main_command, model=None, *, contract=_V3_MENU_CONTRACT
             order = record.get("subtask_order")
             if not isinstance(order, list) or len(order) != len(subcommands) or set(order) != set(subcommands):
                 raise ValueError("缓存菜单缺少有效的子命令顺序")
-            return {"MAIN": main_command, **{key: subcommands[key] for key in order}}
+            ordered = {"MAIN": main_command, **{key: subcommands[key] for key in order}}
+            if "guidance" in record:
+                result = VisualMenu(ordered, record["guidance"])
+                if record.get("visual_version") != digest([result.version, record.get("reference_hash")]):
+                    raise ValueError("视觉菜单说明与锁定版本不符，请重新确认")
+                return result
+            return ordered
     return menu
 
 
 def v4_menu_review(run_dir, main_command):
     """Read the validated menu and construct what the operator will approve."""
-    key = digest([_V4_MENU_CONTRACT, ASTRA_62_MODEL, main_command])
-    record = read_json(run_dir / "menus" / (key + ".json"))
+    menus = run_dir / "menus"
+    visual = menus / (digest([_VISUAL_MENU_CONTRACT, ASTRA_62_MODEL, main_command]) + ".json")
+    legacy = menus / (digest([_V4_MENU_CONTRACT, ASTRA_62_MODEL, main_command]) + ".json")
+    record = read_json(visual if visual.exists() else legacy)
     menu = _frozen_menu(record, main_command, ASTRA_62_MODEL, contract=_V4_MENU_CONTRACT)
     review = {
         "run_dir": str(run_dir.resolve()),
@@ -260,6 +308,10 @@ def v4_menu_review(run_dir, main_command):
         "subtasks": _menu_entries({key: value for key, value in menu.items() if key != "MAIN"}),
         "audit": record["audit"],
     }
+    if visual.exists():
+        if not isinstance(menu, VisualMenu):
+            raise ValueError("视觉菜单缺少完成判据")
+        review.update(contract=_VISUAL_MENU_CONTRACT, guidance=menu.guidance, reference_hash=record["reference_hash"])
     return dict(review, approval=digest(review))
 
 
@@ -270,7 +322,8 @@ def require_v4_menu_approval(run_dir, main_command, approval):
     review = v4_menu_review(run_dir, main_command)
     if approval != review["approval"] or read_json(path) != review:
         raise ValueError("确认摘要与本次预览菜单不符，请核对后再启动双开")
-    return _parse_menu(main_command, {"subtasks": review["subtasks"]})
+    menu = _parse_menu(main_command, {"subtasks": review["subtasks"]})
+    return VisualMenu(menu, review["guidance"]) if "guidance" in review else menu
 
 
 def _robot_state(observation):
@@ -297,6 +350,31 @@ def _panel(observation):
     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
            + chunk(b"IDAT", zlib.compress(filtered.tobytes(), level=3)) + chunk(b"IEND", b""))
     return {"type": "input_image", "image_url": "data:image/png;base64," + base64.b64encode(png).decode("ascii")}
+
+
+class DecisionExamples:
+    """预先编码与视觉菜单绑定的专家示例。只发送当前阶段对应的一对图片。"""
+
+    def __init__(self, menu, pairs):
+        if not isinstance(menu, VisualMenu) or set(pairs) != set(menu) - {"MAIN"}:
+            raise ValueError("每个视觉子任务需要一对完成前后的专家示例")
+        menu.validate()
+        self.menu_version = menu.version
+        self._pairs = {}
+        for tag, (before, after) in pairs.items():
+            if any(view.get("prompt", menu["MAIN"]) != menu["MAIN"] for view in (before, after)):
+                raise ValueError("专家示例与主任务不符")
+            left, right = _panel(before), _panel(after)
+            if left == right:
+                raise ValueError("完成前后的专家示例不能相同")
+            self._pairs[tag] = (left, right)
+
+    def content(self, menu, tag):
+        if not isinstance(menu, VisualMenu) or menu.version != self.menu_version:
+            raise ValueError("专家示例与视觉菜单不符")
+        before, after = self._pairs[tag]
+        return [_text(f"专家示例 A，{tag} 未完成"), before.copy(),
+                _text(f"专家示例 B，{tag} 已完成"), after.copy(), _text("当前观测 C，请只对这张图决策")]
 
 
 class Teacher:
@@ -392,17 +470,27 @@ class Teacher:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
         prompts = self._prompts["decision"]
         instructions = prompts["instructions"]
+        order = sorted(menu)
         if "MAIN" not in menu:
-            instructions = prompts["subtasks_only"]
-            if json.loads(content[0]["text"]).get("subtasks_only") != digest(instructions):
+            context = json.loads(content[0]["text"])
+            visual = "completion_conditions" in context
+            instructions = self._decision_instructions(context)
+            if context.get("subtasks_only") != digest(instructions):
                 raise ValueError("子任务选令缺少匹配的提示版本")
+            if visual:
+                entries = context["subtasks"]
+                order = [entry["subtask_id"] for entry in entries]
+                if (len(order) != len(menu) or set(order) != set(menu)
+                        or entries != _menu_entries({k: menu[k] for k in order})
+                        or set(context["completion_conditions"]) != set(menu)):
+                    raise ValueError("决策选项与完成判据不匹配")
         elif self.menu_contract == _V4_MENU_CONTRACT:
             instructions += prompts["v4"]
         question = {
             "type": "choice",
             "name": "subtask_id",
             "instructions": instructions,
-            "choices": [{"value": label, "description": menu[label]} for label in sorted(menu)],
+            "choices": [{"value": label, "description": menu[label]} for label in order],
         }
         payload = {"model": DECISION_MODEL, "input": [{"role": "user", "content": content}],
                    "questions": [question], "prompt_cache_options": {"mode": "explicit"}}
@@ -485,6 +573,9 @@ class Teacher:
             raise BudgetError("A shared, initialized RSI_TEACHER_BUDGET is required for paid requests")
         official_astra = official and self.model in ASTRA_MODELS
         output_limit = (_ASTRA_OUTPUT_LIMITS if self.model in ASTRA_MODELS else _OUTPUT_LIMITS)[operation]
+        if (operation == "menu" and self.menu_contract == _V4_MENU_CONTRACT
+                and any(p["type"] == "input_image" for p in content)):
+            output_limit = 2048
         payload = {"model": self.model, "store": False, "max_output_tokens": output_limit, "input": [{"role": "user", "content": content}],
                    "text": {"format": {"type": "json_schema", "name": operation, "strict": True,
                                        "schema": schema}}}
@@ -528,7 +619,14 @@ class Teacher:
             raise ValueError("Teacher returned no structured output")
         return json.loads("".join(p["text"] for p in parts))
 
-    def _audit_menu(self, main_command, subcommands, phase, *, missing=()):
+    def _menu_content(self, prompt, reference, *, audit=False):
+        if reference is None:
+            return [_text(prompt)]
+        section = "menu_audit" if audit else "menu"
+        instructions = self._prompts[section]["visual"] + "\n" + self._prompts["observation"]["layout"]
+        return [_text(instructions + "\n" + prompt), reference["panel"]]
+
+    def _audit_menu(self, main_command, subcommands, phase, *, missing=(), reference=None, guidance=None):
         schema = _object(
             complete={"type": "boolean"},
             reason={"type": "string"},
@@ -541,12 +639,15 @@ class Teacher:
         if self.menu_contract == _V4_MENU_CONTRACT:
             prompt += prompts["v4"] + "\n"
         data = {"main": main_command, "subtasks": _menu_entries(subcommands)}
+        if reference is not None:
+            data.update(robot_state=reference["robot_state"], **guidance)
         if phase == "recheck":
             prompt += prompts["recheck"].format(review_protocol=self.review_protocol) + "\n"
             data["missing_subtask_ids"] = missing
         elif phase == "revision":
             prompt += prompts["revision"].format(review_protocol=self.review_protocol) + "\n"
-        return self.request("menu", [_text(prompt + json.dumps(data, ensure_ascii=False))], schema)
+        content = self._menu_content(prompt + json.dumps(data, ensure_ascii=False), reference, audit=True)
+        return self.request("menu", content, schema)
 
     def _archived_menu_rejection(self, main_command):
         # 旧版可能留下多个候选。按内容摘要文件名排序并记录所用归档。
@@ -565,11 +666,16 @@ class Teacher:
                      "audit": previous["audit"], "archive": path.name}]
         return []
 
-    def _menu_review_attempt(self, main_command, schema, prompt, attempt, trace, path, *, missing=()):
+    def _menu_review_attempt(self, main_command, schema, prompt, attempt, trace, path, *, missing=(), reference=None):
         if "candidate" not in attempt:
-            attempt["candidate"] = self.request("menu", [_text(prompt)], schema)
+            attempt["candidate"] = self.request("menu", self._menu_content(prompt, reference), schema)
             write_json(path, trace)
-        menu = _parse_menu(main_command, attempt["candidate"])
+        parse = _parse_visual_menu if reference is not None else _parse_menu
+        menu = parse(main_command, attempt["candidate"])
+        if reference is not None and "fixed_candidate" in trace:
+            fixed = _parse_menu(main_command, trace["fixed_candidate"])
+            if list(menu.items()) != list(fixed.items()):
+                raise ValueError("生成完成判据时修改了指定子命令或顺序")
         is_v4 = self.menu_contract == _V4_MENU_CONTRACT
         if len(menu) > 255 or (not is_v4 and len(menu) < 2):
             raise ValueError("菜单须含一至 254 条可审核的子命令")
@@ -578,7 +684,8 @@ class Teacher:
             attempt["audit"] = None
         if "audit" not in attempt:
             try:
-                attempt["audit"] = self._audit_menu(main_command, subcommands, attempt["phase"], missing=missing)
+                attempt["audit"] = self._audit_menu(main_command, subcommands, attempt["phase"], missing=missing,
+                                                    reference=reference, guidance=getattr(menu, "guidance", None))
             except AstraInputCountError:
                 raise
             except ValueError as error:
@@ -592,9 +699,11 @@ class Teacher:
         write_json(path, trace)
         return menu
 
-    def _build_reviewed_menu(self, main_command, schema, prompt, cache_path, *, fixed_candidate=None):
+    def _build_reviewed_menu(self, main_command, schema, prompt, cache_path, *, fixed_candidate=None, reference=None):
         trace_path = self.menu_dir / "audits" / cache_path.name
         metadata = {"protocol": self.review_protocol, "main_command": main_command, "model": self.model}
+        if reference is not None:
+            metadata["reference_hash"] = reference["hash"]
         if trace_path.is_file():
             trace = read_json(trace_path)
             if any(trace.get(key) != value for key, value in metadata.items()):
@@ -606,6 +715,10 @@ class Teacher:
                 return trace["approved_menu"]
             if trace["status"] == "rejected" or not self._durable_requests:
                 raise ValueError("已有未通过或中断的菜单审核，请检查归档")
+        elif reference is not None:
+            trace = {**metadata, "attempts": [{"phase": "initial"}]}
+            if fixed_candidate is not None:
+                trace["fixed_candidate"] = fixed_candidate
         elif fixed_candidate is not None:
             trace = {**metadata, "attempts": [{"phase": "initial", "candidate": fixed_candidate}],
                      "fixed_candidate": fixed_candidate}
@@ -617,7 +730,7 @@ class Teacher:
         try:
             attempts = trace["attempts"]
             first = attempts[0]
-            menu = self._menu_review_attempt(main_command, schema, prompt, first, trace, trace_path)
+            menu = self._menu_review_attempt(main_command, schema, prompt, first, trace, trace_path, reference=reference)
             last = first
             if first["outcome"] != "approved":
                 if fixed_candidate is not None and first["outcome"] != "incomplete":
@@ -630,6 +743,8 @@ class Teacher:
                     write_json(trace_path, trace)
                 last = attempts[1]
                 feedback = {"main": main_command, "candidate": first["candidate"], "audit": first["audit"]}
+                if reference is not None:
+                    feedback["robot_state"] = reference["robot_state"]
                 if first["missing_subtask_ids"]:
                     feedback["missing_subtask_ids"] = first["missing_subtask_ids"]
                 if "validation_error" in first:
@@ -641,7 +756,7 @@ class Teacher:
                 revision_prompt += json.dumps(feedback, ensure_ascii=False, sort_keys=True)
                 menu = self._menu_review_attempt(
                     main_command, schema, revision_prompt, last, trace, trace_path,
-                    missing=first["missing_subtask_ids"],
+                    missing=first["missing_subtask_ids"], reference=reference,
                 )
             if last["outcome"] != "approved":
                 raise ValueError("菜单在一次修订或补审后仍未通过语义审核")
@@ -656,11 +771,15 @@ class Teacher:
         record = {"main_command": main_command, "menu": menu, "model": self.model, "version": digest(menu),
                   "contract": self.menu_contract, "subtask_order": [k for k in menu if k != "MAIN"],
                   "audit": last["audit"]}
+        if reference is not None:
+            record.update(guidance=menu.guidance, reference_hash=reference["hash"],
+                          visual_version=digest([menu.version, reference["hash"]]))
         trace.update(status="approved", approved_menu=record)
         write_json(trace_path, trace)
         return record
 
-    def build_menu(self, main_command, *, fixed_candidate=None):
+    def build_menu(self, main_command, observation=None, *, fixed_candidate=None):
+        """有参考观测时，在生成和审核阶段共同核对双视角与完成判据。"""
         if not isinstance(main_command, str) or not main_command.strip():
             raise ValueError("The main command must be nonempty text")
         reviewed = self.reviewed_menu
@@ -672,11 +791,22 @@ class Teacher:
             expected = _parse_menu(main_command, fixed_candidate)
             if error := _v4_menu_error(expected):
                 raise ValueError(f"指定子命令无效：{error}")
-        key = digest([contract, self.model, main_command]) if reviewed else digest(main_command)
+        reference = None
+        if observation is not None:
+            if contract != _V4_MENU_CONTRACT or observation.get("prompt", main_command) != main_command:
+                raise ValueError("视觉拆分需要当前任务的第四版初始观测")
+            reference = dict(panel=_panel(observation), robot_state=_robot_state(observation))
+            reference["hash"] = digest([reference, self._prompts["observation"], self._prompts["menu"],
+                                       self._prompts["menu_audit"]])
+        key_contract = _VISUAL_MENU_CONTRACT if reference is not None else contract
+        key = digest([key_contract, self.model, main_command]) if reviewed else digest(main_command)
         path = self.menu_dir / (key + ".json")
         with locked(path.with_suffix(".lock")):
             if path.exists():
-                menu = _frozen_menu(read_json(path), main_command, self.model if reviewed else None, contract=contract)
+                record = read_json(path)
+                menu = _frozen_menu(record, main_command, self.model if reviewed else None, contract=contract)
+                if reference is not None and (not isinstance(menu, VisualMenu) or record.get("reference_hash") != reference["hash"]):
+                    raise ValueError("已保存的视觉菜单与参考观测或提示词不符，请使用独立目录")
                 if expected is not None and list(menu.items()) != list(expected.items()):
                     raise ValueError("本次已保存的菜单与指定的子命令不符")
                 return menu
@@ -686,8 +816,18 @@ class Teacher:
                 prompt = prompts["reviewed"].format(menu_contract=contract) + "\n"
                 if contract == _V4_MENU_CONTRACT:
                     prompt += prompts["v4_decomposition"] + "\n"
-                prompt += json.dumps({"main": main_command}, ensure_ascii=False)
-                record = self._build_reviewed_menu(main_command, schema, prompt, path, fixed_candidate=fixed_candidate)
+                data = {"main": main_command}
+                if reference is not None:
+                    text = {"type": "string"}
+                    schema = _object(task_description=text, observation_guide=text,
+                                     subtasks=_array(_object(subtask_id=text, instruction=text,
+                                                             completion_condition=text)))
+                    data["robot_state"] = reference["robot_state"]
+                    if fixed_candidate is not None:
+                        data["fixed_candidate"] = fixed_candidate
+                prompt += json.dumps(data, ensure_ascii=False)
+                record = self._build_reviewed_menu(main_command, schema, prompt, path, fixed_candidate=fixed_candidate,
+                                                   reference=reference)
                 menu = _frozen_menu(record, main_command, self.model, contract=contract)
             else:
                 prompt = prompts["legacy"] + "\n" + main_command
@@ -729,7 +869,31 @@ class Teacher:
             revised = [*content, _text(f'{error}。{self._prompts["guide"]["correct"]}')]
             return _libero_guide_instruction(self.request("guide", revised, schema))
 
-    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step, subtasks_only=False):
+    def _decision_instructions(self, context):
+        prompts = self._prompts["decision"]
+        if "completion_conditions" not in context:
+            return prompts["subtasks_only"]
+        instructions = self._prompts["observation"]["layout"] + "\n" + prompts["visual"]
+        if "example_id" in context:
+            instructions += "\n" + prompts["examples"].format(tag=context["example_id"])
+        for previous, following in pairwise(context["subtasks"]):
+            if previous["subtask_id"] == context["previous_id"]:
+                instructions += "\n" + prompts["transition"].format(
+                    condition=context["completion_conditions"][context["previous_id"]],
+                    previous_id=previous["subtask_id"], previous_instruction=previous["instruction"],
+                    next_id=following["subtask_id"], next_instruction=following["instruction"],
+                )
+                break
+        return instructions
+
+    def decision(self, observation, main_command, previous_id, menu, *, episode_id, step, subtasks_only=False,
+                 examples=None):
+        visual = isinstance(menu, VisualMenu)
+        if visual:
+            menu.validate()
+            subtasks_only = True
+            if step == 0 and previous_id == "MAIN":
+                previous_id = None
         choices = {k: v for k, v in menu.items() if k != "MAIN"} if subtasks_only else menu
         if subtasks_only and not 2 <= len(choices) <= 255:
             raise ValueError("仅子任务模式要求 2 至 255 个子命令")
@@ -740,8 +904,18 @@ class Teacher:
                    "step": step, "robot_state": _robot_state(observation)}
         image = _panel(observation)
         identity = [DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)]
+        if visual:
+            context.update(subtasks=_menu_entries(choices), previous_instruction=choices.get(previous_id),
+                           **menu.guidance)
+            identity.append(menu.version)
+        references = []
+        if examples is not None:
+            tag = previous_id or next(iter(choices))
+            references = examples.content(menu, tag)
+            context["example_id"] = tag
+            identity.append(digest(references))
         if subtasks_only:
-            version = digest(self._prompts["decision"]["subtasks_only"])
+            version = digest(self._decision_instructions(context))
             context.update(episode_id=episode_id, subtasks_only=version)
             identity.append(version)
         key = digest(identity)
@@ -761,7 +935,8 @@ class Teacher:
                 failure = "TooManyChoices"
             elif not local_only:
                 try:
-                    result = self.request("decision", [_text(json.dumps(context, ensure_ascii=False)), image], choices)
+                    content = [_text(json.dumps(context, ensure_ascii=False)), *references, image]
+                    result = self.request("decision", content, choices)
                     if not isinstance(result, dict) or set(result) != {"subtask_id"} or result["subtask_id"] not in choices:
                         raise ValueError("Invalid decision")
                     chosen = result["subtask_id"]

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from expo_ft.env.libero_gpu import configure_egl, render_options, require_gpus
@@ -116,19 +117,123 @@ def test_baseline_needs_no_proxy_and_reuses_completion(tmp_path, monkeypatch):
         run.run_stage("both", tmp_path, manifest, resume=False)
 
 
-def stub_teacher(monkeypatch, commands, *, fixed=False):
+def test_preview_capture_uses_first_training_state_and_closes_env(monkeypatch):
+    from scripts.libero_v4 import menu_observation
+
+    cfg = SimpleNamespace(train_init_ids=[8, 1], test_init_ids=[0])
+    task = SimpleNamespace(config=cfg, main_command="open and close")
+    calls = []
+
+    class Env:
+        main_command = "open and close"
+
+        def __init__(self, config, *, split, seed):
+            calls.append((config, split, seed))
+
+        def reset(self, *, init_id):
+            self.last_init_id = init_id
+            return {"image": 1, "wrist_image": 2, "state": 3}
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(menu_observation, "LiberoProEnv", Env)
+    assert menu_observation.capture(task, 17) == {"image": 1, "wrist_image": 2, "state": 3}
+    assert calls == [(cfg, "train", 17), "closed"]
+    task.main_command = "other"
+    with pytest.raises(ValueError, match="主命令"):
+        menu_observation.capture(task, 17)
+    assert calls[-1] == "closed"
+
+
+def test_preview_observation_isolated_egl_and_task_identity(monkeypatch, tmp_path):
+    spec = run.load_config(CONFIGS / "libero90_task28.json")
+    spec["both_online"] = run.SIX_GPU_BOTH.copy()
+    manifest = {"experiment": spec, "task_manifest": str(tmp_path / "task.json"), "openpi_root": str(tmp_path)}
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,3,4,5,6,7")
+    monkeypatch.setenv("RSI_TEACHER_API_KEY", "mock")
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    state = np.arange(8, dtype=np.float32)
+    first = spec["task"]["train_init_ids"][0]
+
+    def render(command, *, env, **kwargs):
+        assert command[1:3] == ["-m", "scripts.libero_v4.menu_observation"]
+        assert Path(command[3]) == tmp_path / "task-both.json"
+        assert command[4] == str(spec["seed"])
+        assert env["MUJOCO_EGL_DEVICE_ID"] == "7"
+        assert env["CUDA_VISIBLE_DEVICES"] == "7" and env["EXPO_FSDP_DEVICES"] == "1"
+        assert "RSI_TEACHER_API_KEY" not in env and "OPENAI_API_KEY" not in env
+        assert kwargs["stdin"] == run.subprocess.DEVNULL
+        np.savez(command[5], image=np.ones((2, 2, 3), dtype=np.uint8),
+                 wrist_image=np.zeros((2, 2, 3), dtype=np.uint8), state=state,
+                 init_id=first, main_command=spec["task"]["main_command"], task_id=spec["task"]["task_id"])
+
+    monkeypatch.setattr(run.subprocess, "run", render)
+    stage = tmp_path / "both"
+    stage.mkdir()
+    obs = run.preview_observation(stage, manifest)
+    assert obs["image"].all() and not obs["wrist_image"].any()
+    assert obs["prompt"] == spec["task"]["main_command"]
+    np.testing.assert_array_equal(obs["state"], state)
+    first = spec["task"]["test_init_ids"][0]
+    with pytest.raises(ValueError, match="初态"):
+        run.preview_observation(stage, manifest)
+
+
+def stub_teacher(monkeypatch, commands, *, fixed=False, visual=True):
     from expo_ft.subtasks import Teacher
 
     candidate = {"subtasks": [dict(subtask_id=key, instruction=value) for key, value in commands.items()]}
     audit = dict(complete=True, reason="Separate stages.", checks=[
         dict(subtask_id=key, preserved=True, reason="Verified.") for key in commands
     ])
-    replies = iter([audit] if fixed else [candidate, audit])
+    if visual:
+        obs = {"image": np.zeros((3, 3, 3), dtype=np.uint8), "wrist_image": np.ones((3, 3, 3), dtype=np.uint8),
+               "state": np.arange(8, dtype=np.float32)}
+        monkeypatch.setattr(run, "preview_observation", lambda *args: obs)
+        enriched = {"task_description": "按顺序完成任务", "observation_guide": "固定视角看整体，腕部视角看接触",
+                    "subtasks": [dict(row, completion_condition="检查终点 " + row["subtask_id"])
+                                 for row in candidate["subtasks"]]}
+        replies = iter([enriched, audit])
+    else:
+        replies = iter([audit] if fixed else [candidate, audit])
     def fake_teacher(*args, **kwargs):
         return Teacher(*args, **kwargs, request=lambda *unused: next(replies))
 
     monkeypatch.setattr("expo_ft.subtasks.Teacher", fake_teacher)
     return candidate
+
+
+def test_hindsight_keeps_text_only_preview(tmp_path, monkeypatch):
+    spec = run.load_config(CONFIGS / "libero90_task28.json")
+    stub_teacher(monkeypatch, {"PREP": "approach the drawer", "PUSH": "push the drawer"}, visual=False)
+    stage = tmp_path / "hindsight"
+    stage.mkdir()
+    run.preview_both_menu(stage, spec["task"], spec["teacher"])
+    assert "guidance" not in json.loads((stage / "menu-review.json").read_text())
+
+
+def test_legacy_online_menu_only_allowed_for_existing_training(tmp_path, monkeypatch):
+    spec = run.load_config(CONFIGS / "libero90_task28.json")
+    stage = tmp_path / "runs" / "decision"
+    stage.mkdir(parents=True)
+    manifest = {"experiment": spec, "openpi_root": str(tmp_path), "commands": {"decision": ["train"]}}
+    monkeypatch.setenv("RSI_TEACHER_PROXY", "http://127.0.0.1:8080")
+    monkeypatch.setenv("RSI_TEACHER_BUDGET", str(tmp_path / "budget.json"))
+    stub_teacher(monkeypatch, {"PREP": "reach the drawer", "PUSH": "close the drawer"}, visual=False)
+    from expo_ft.subtasks import Teacher
+    from expo_ft.subtasks.teacher import ASTRA_62_MODEL, v4_menu_review
+
+    legacy = Teacher(stage, model=ASTRA_62_MODEL, v4_menu=True, menu_dir=stage / "menus")
+    legacy.build_menu(spec["task"]["main_command"])
+    review = v4_menu_review(stage, spec["task"]["main_command"])
+    run.json_once(stage / "menu-review.json", review)
+    with pytest.raises(ValueError, match="旧菜单"):
+        run.run_stage("decision", tmp_path, manifest, False, menu_approval=review["approval"])
+    with pytest.raises(ValueError, match="旧菜单"):
+        run.run_stage("decision", tmp_path, manifest, False)
+    (stage / "v4-host-settings.json").write_text(json.dumps({"teacher_menu_approval": review["approval"]}))
+    assert run.run_stage("decision", tmp_path, manifest, True) is None
 
 
 def test_both_previews_then_requires_exact_menu_approval(tmp_path, monkeypatch, capsys):
@@ -162,6 +267,8 @@ def test_both_previews_then_requires_exact_menu_approval(tmp_path, monkeypatch, 
     assert [row["subtask_id"] for row in review["subtasks"]] == list(commands)
     preview = capsys.readouterr().out
     assert main in preview and commands["Z_ALIGN"] in preview and commands["A_PUSH"] in preview
+    assert "按顺序完成任务" in preview and "固定视角看整体" in preview and "检查终点 A_PUSH" in preview
+    assert review["guidance"]["completion_conditions"]["Z_ALIGN"] == "检查终点 Z_ALIGN"
     assert not calls and not (tmp_path / "both.complete.json").exists()
 
     with pytest.raises(ValueError, match="确认"):

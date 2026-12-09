@@ -123,7 +123,7 @@ def experiment4(manifest, lock_fd):
     for stage in ("decision", "hindsight", "both"):
         directory = OUT / "runs" / stage
         status("审核实测指令", stage=stage)
-        run.preview_both_menu(directory, spec["task"], spec["teacher"], fixed_candidate=candidate)
+        run.preview_both_menu(directory, spec["task"], spec["teacher"], fixed_candidate=candidate, manifest=manifest)
         review = read_json(directory / "menu-review.json")
         if review["subtasks"] != candidate["subtasks"] or review["main_command"] != spec["task"]["main_command"]:
             raise ValueError("候选指令或顺序与回执不符")

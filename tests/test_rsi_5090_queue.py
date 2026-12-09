@@ -51,8 +51,9 @@ def test_queue_never_starts_both_on_mismatched_approval(monkeypatch, tmp_path):
     monkeypatch.setattr(queue, "execute", lambda stage, *args: stages.append(stage))
     monkeypatch.setattr(guidance_analysis, "select_menu", lambda *args: candidate)
 
-    def preview(directory, task, teacher, *, fixed_candidate):
+    def preview(directory, task, teacher, *, fixed_candidate, manifest):
         assert fixed_candidate == candidate
+        assert manifest["experiment"] is spec
         directory.mkdir(parents=True)
         write_json(directory / "menu-review.json", dict(candidate, main_command="close", approval=directory.name))
 

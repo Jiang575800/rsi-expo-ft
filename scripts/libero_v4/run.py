@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 from expo_ft.env.libero_gpu import SIX_GPU_BOTH, configure_egl
 from scripts.libero_v3.run import ROOT, checkpoint_sha256, final_sft_params, git, json_once, sha256, verify_official
@@ -244,10 +245,48 @@ def sft_gate_result(result, manifest):
                 passed=gate["min_successes"] <= successes <= gate["max_successes"])
 
 
-def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
-    from expo_ft.subtasks import Teacher
-    from expo_ft.subtasks.teacher import v4_menu_review
+def preview_observation(stage_dir, manifest):
+    """按训练清单取双相机和本体状态，取图进程不接收教师凭据。"""
+    import numpy as np
 
+    spec = manifest["experiment"]
+    task = spec["task"]
+    task_path = Path(manifest["task_manifest"])
+    if stage_dir.name == "both" and "both_online" in spec:
+        task_path = task_path.with_name("task-both.json")
+    env = openpi_environment(manifest)
+    for key in ("OPENAI_API_KEY", "RSI_TEACHER_API_KEY"):
+        env.pop(key, None)
+    configure_stage_gpus(env, spec, stage_dir.name)
+    env.update(CUDA_VISIBLE_DEVICES=env["MUJOCO_EGL_DEVICE_ID"], EXPO_FSDP_DEVICES="1",
+               XLA_PYTHON_CLIENT_PREALLOCATE="false", RSI_RENDER_REPORT=str(stage_dir / "menu-renderer.json"))
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "observation.npz"
+        subprocess.run([sys.executable, "-m", "scripts.libero_v4.menu_observation", str(task_path),
+                        str(spec["seed"]), str(dest)], env=env, cwd=ROOT, check=True, stdin=subprocess.DEVNULL)
+        with np.load(dest, allow_pickle=False) as data:
+            if (data["task_id"].item() != task["task_id"] or data["main_command"].item() != task["main_command"]
+                    or data["init_id"].item() != task["train_init_ids"][0]):
+                raise ValueError("菜单观测与任务或训练初态不符")
+            return {"image": data["image"], "wrist_image": data["wrist_image"], "state": data["state"],
+                    "prompt": task["main_command"]}
+
+
+def _check_online_review(stage_dir, review):
+    if stage_dir.name in ("decision", "both") and "guidance" not in review:
+        settings = stage_dir / "v4-host-settings.json"
+        if not settings.is_file() or json.loads(settings.read_text()).get("teacher_menu_approval") != review["approval"]:
+            raise ValueError("旧菜单缺少双视角完成条件，请使用新目录预览菜单")
+
+
+def _generate_menu(stage_dir, task, teacher_config, fixed_candidate, manifest):
+    from expo_ft.subtasks import Teacher
+
+    observation = None
+    if stage_dir.name in ("decision", "both"):
+        if manifest is None:
+            raise ValueError("在线选令菜单需要训练任务清单以获取双视角观测")
+        observation = preview_observation(stage_dir, manifest)
     model = teacher_config["responses_model"]
     previous_model = os.environ.get("RSI_TEACHER_MODEL")
     os.environ["RSI_TEACHER_MODEL"] = model
@@ -255,7 +294,8 @@ def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
         teacher = Teacher(stage_dir, model=model, menu_dir=stage_dir / "menus",
                           transport=teacher_config["transport"], v4_menu=True)
         try:
-            teacher.build_menu(task["main_command"], fixed_candidate=fixed_candidate)
+            kwargs = {"observation": observation} if observation is not None else {}
+            teacher.build_menu(task["main_command"], fixed_candidate=fixed_candidate, **kwargs)
         finally:
             teacher.close()
     finally:
@@ -263,13 +303,28 @@ def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None):
             os.environ.pop("RSI_TEACHER_MODEL", None)
         else:
             os.environ["RSI_TEACHER_MODEL"] = previous_model
-    review = v4_menu_review(stage_dir, task["main_command"])
+
+
+def preview_both_menu(stage_dir, task, teacher_config, *, fixed_candidate=None, manifest=None):
+    from expo_ft.subtasks.teacher import v4_menu_review
+
     path = stage_dir / "menu-review.json"
+    if not path.is_file():
+        _generate_menu(stage_dir, task, teacher_config, fixed_candidate, manifest)
+    review = v4_menu_review(stage_dir, task["main_command"])
+    _check_online_review(stage_dir, review)
+    if fixed_candidate is not None and review["subtasks"] != fixed_candidate["subtasks"]:
+        raise ValueError("审核回执与指定子命令不符")
     json_once(path, review)
     label = {"decision": "仅在线选令", "hindsight": "仅重标注"}.get(stage_dir.name, "双开")
     lines = [f"{label}待审核 · {task['id']}", f"主命令  {review['main_command']}"]
+    guidance = review.get("guidance")
+    if guidance:
+        lines.extend((f"任务描述  {guidance['task_description']}", f"观测说明  {guidance['observation_guide']}"))
     for index, row in enumerate(review["subtasks"], start=1):
         lines.append(f"{index}. {row['subtask_id']}  {row['instruction']}")
+        if guidance:
+            lines.append(f"   完成条件  {guidance['completion_conditions'][row['subtask_id']]}")
     lines.extend((f"菜单回执  {path}", f"确认后启动参数  --approve-menu={review['approval']}"))
     print("\n".join(lines), flush=True)
 
@@ -317,11 +372,13 @@ def run_stage(stage, output, manifest, resume, *, lock_fd=None, menu_approval=No
                 raise ValueError("视觉教师需要 RSI_TEACHER_PROXY 与已有的 RSI_TEACHER_BUDGET")
         if stage in TEACHER_ARMS:
             if menu_approval is None:
-                preview_both_menu(stage_dir, spec["task"], spec["teacher"], fixed_candidate=fixed_candidate)
+                preview_both_menu(stage_dir, spec["task"], spec["teacher"], fixed_candidate=fixed_candidate,
+                                  manifest=manifest)
                 return None
             from expo_ft.subtasks.teacher import require_v4_menu_approval
 
             require_v4_menu_approval(stage_dir, spec["task"]["main_command"], menu_approval)
+            _check_online_review(stage_dir, json.loads((stage_dir / "menu-review.json").read_text()))
             env["RSI_V4_MENU_APPROVAL"] = menu_approval
         cmd = list(manifest["commands"][stage])
         if resume:
