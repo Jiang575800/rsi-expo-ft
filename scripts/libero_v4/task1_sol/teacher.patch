@@ -1,0 +1,32 @@
+--- a/expo_ft/libero_driver.py
++++ b/expo_ft/libero_driver.py
+@@ -554,0 +555,2 @@
++        if flags.decision_enabled:
++            settings.update(online_teacher=DECISION_MODEL, online_effort="low", online_endpoint=DECISION_API)
+@@ -594 +596 @@
+-            "api": DECISION_API, "model": DECISION_MODEL, "after_step": start_step,
++            "api": DECISION_API, "model": DECISION_MODEL, "effort": "low", "after_step": start_step,
+--- a/expo_ft/subtasks/teacher.py
++++ b/expo_ft/subtasks/teacher.py
+@@ -29,2 +29,2 @@
+-DECISION_API = "/v1/decisions"
+-DECISION_MODEL = "gpt-6-luna"
++DECISION_API = "/v1/responses"
++DECISION_MODEL = "gpt-6.2-sol"
+@@ -418 +418,2 @@
+-                self.budget = Budget(path)
++                from .joint_budget import JointBudget
++                self.budget = JointBudget(path) if os.environ.get("SOL_SUPPLEMENT") else Budget(path)
+@@ -419,0 +421,2 @@
++                if os.environ.get("SOL_SUPPLEMENT"):
++                    self._proxy.journal = self.root / "requests"
+@@ -488,0 +492,3 @@
++        if DECISION_MODEL == "gpt-6.2-sol":
++            from .sol_route import sol_decision
++            return sol_decision(self, content, menu, instructions, key)
+@@ -906 +912 @@
+-        identity = [DECISION_API, DECISION_MODEL, episode_id, step, digest(menu)]
++        identity = [DECISION_API, DECISION_MODEL, "low", episode_id, step, digest(menu)]
+@@ -949 +955 @@
+-                              "api": DECISION_API, "model": None if local_only else DECISION_MODEL,
++                              "api": DECISION_API, "effort": "low", "model": None if local_only else DECISION_MODEL,
