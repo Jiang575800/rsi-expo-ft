@@ -1,0 +1,34 @@
+{
+  "A1": {
+    "tag": "A1-v1.0",
+    "commit": "ada61a6e6da307a83ac7ee5c8c1507d1b576ce1e"
+  },
+  "A2": {
+    "tag": "A2-v1.0",
+    "commit": "b32fe69fe23cf9eeb364edae56fb8cc608d23acc"
+  },
+  "B1": {
+    "tag": "B1-v1.0",
+    "commit": "efdfd634b8272a1acbeb7de4914f7d3a5ea169bb"
+  },
+  "B2": {
+    "tag": "B2-v1.0",
+    "commit": "4167a1ab19d52bd1c8861af4593e3775d03a5ff9"
+  },
+  "C1": {
+    "tag": "C1-v1.0",
+    "commit": "7e011219e904ff6b60a7b021eed0db3d20d902ce"
+  },
+  "C2": {
+    "tag": "C2-v1.0",
+    "commit": "236e7d67faf6cddcce6ab744792a5de1ff80d088"
+  },
+  "C3": {
+    "tag": "C3-v1.0",
+    "commit": "44978b2d9034a450c490a42116b0ce28b1daef55"
+  },
+  "C5": {
+    "tag": "C5-v1.0",
+    "commit": "cc7c92a8de5a5f292d51039b2abab46de9587b1e"
+  }
+}
