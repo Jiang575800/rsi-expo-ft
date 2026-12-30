@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 离线微调 · [`t1-q-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-q-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-q-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 13
+
+接续 [12 开启组](t1-teacher.md)的模型。这里调整的是要模仿的动作，和 [05–06](t1-scale.md) 只改训练文字的对照分开解释。
+
 **研究问题**　成功轨迹中的原动作、按 Q 值选择的候选和随机候选，哪种更适合监督 VLA？
 
 ## 实验设计

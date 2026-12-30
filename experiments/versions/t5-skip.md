@@ -2,6 +2,10 @@
 
 任务 5 · 布丁入屉并关屉 · 开环复演 · [`t5-skip-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-skip-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-skip-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 19
+
+这是开环复演。删除五步后，机械臂仍照旧执行余下动作。[20](t5-branch.md) 让它根据新画面重新调整。
+
 **研究问题**　从成功轨迹中去掉一段五步动作后，余下的原动作能否完成任务？
 
 ## 实验设计

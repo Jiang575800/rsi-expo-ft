@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 采样对照 · [`t5-pool-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-pool-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-pool-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 21
+
 **研究问题**　固定训练预算后，初态分布和动作阶段分布能否解释混合回放带来的差异？
 
 ## 实验设计

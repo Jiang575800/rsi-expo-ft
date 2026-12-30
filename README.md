@@ -1,18 +1,16 @@
 # RSI · LIBERO 实验代码
 
-**[按实验查版本、下载源码和查看备注](experiments/versions/README.md)** · [合集运行与校验](experiments/README.md) · [V4 固定基座](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)
+机器人接到“关好抽屉，再把黑碗放上柜顶”的指令。我们分别研究它**执行时听什么**、**结束后学什么**，以及**模型怎样生成、筛选和更新动作**。
 
-本仓库从第四版开始整理。`codex/libero-experiments` 汇集后续实验，`codex/libero-single-task-v4` 保留第四版。每个实验有独立的 Git 标签和 README，标签内只在 V4 上加入该实验及其依赖。
-
-| 想了解什么 | 实验入口 | 关键区别 |
+| 研究路线 | 要验证的问题 | 建议从这里读 |
 | --- | --- | --- |
-| 任务 1 在线语言引导 | [每 10 步选令](experiments/versions/t1-dynamic.md) · [六卡教师对照](experiments/versions/t1-teacher.md) | 六卡对照固定在线教师，比较事后语言重标注开关。 |
-| 任务 1 动作监督和评估 | [Q 重标](experiments/versions/t1-q.md) · [621 初评](experiments/versions/t1-baseline.md) · [622 交叉评估](experiments/versions/t1-swap.md) | 重标实验会更新模型，另两项只做评估。 |
-| 任务 5 在线训练 | [双卡旧版](experiments/versions/t5-dual.md) · [三卡 180 局](experiments/versions/t5-triple.md) · [续训至 300 局](experiments/versions/t5-resume.md) | 双卡冻结组在第 85 局停止。续训使用三卡版第 180 局断点。 |
-| 任务 5 监督与对照 | [固定池](experiments/versions/t5-pool.md) · [Q 筛选](experiments/versions/t5-q.md) · [FORCE](experiments/versions/t5-force.md) · [留出评估](experiments/versions/t5-holdout.md) | 分开查看抽样分布、监督筛选、动作替换和评估种子。 |
-| 多任务排队 | [五张 RTX 5090](experiments/versions/multi-5090.md) | 依次安排任务 5、63 和 45。 |
+| [一 · 在线引导](experiments/versions/guidance.md) | 抽屉刚关好时提醒放碗，能否帮助完成这一局？相机能否认出这个时刻？ | 先看 04 的仿真判据，再看 07 的视觉判断 |
+| [二 · 事后语言重标注](experiments/versions/relabel.md) | 给已执行的动作换一条更具体的训练指令，撤掉教师后还能独立完成吗？ | 先看 05–06 的固定回放，再看 12 的在线对照 |
+| [三 · EXPO 基座](experiments/versions/base.md) | 成功局里的动作是否值得模仿？模型生成的好动作，最后有没有被选中？ | 先看 17、21 的训练对照，再看 26–29 的在线训练 |
 
-在仓库根目录运行 `python3 -B experiments/snapshot.py` 即可离线核对源码与配置。模型、回放、私有回执和站点配置另行保存。
+[按研究问题查代码与固定版本](experiments/versions/README.md) · [运行与导出](experiments/README.md) · [V4 固定基座](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)
+
+原编号保留，方便对照实验记录。`codex/libero-experiments` 是合集，`codex/libero-single-task-v4` 保留公共起点。可在仓库根目录运行 `python3 -B experiments/snapshot.py` 离线检查代码与配置。
 
 ## 第四版基座
 

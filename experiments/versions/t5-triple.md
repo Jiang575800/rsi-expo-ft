@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 在线训练 · [`t5-triple-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-triple-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-triple-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 27
+
 **研究问题**　冻结 VLA 后，按完整回合结算更新的 EXPO 在不同训练阶段表现如何？
 
 ## 实验设计

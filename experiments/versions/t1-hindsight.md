@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 微调 · [`t1-hindsight-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-hindsight-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-hindsight-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 05
+
+[06 扩样复验](t1-scale.md)已包含本阶段全部清单文件。需要复现最早的设置时，可单独查看这里的固定版本。
+
 **研究问题**　对同一段放碗动作改用子任务指令训练，能否提高撤去教师后的整任务成功率？
 
 ## 实验设计

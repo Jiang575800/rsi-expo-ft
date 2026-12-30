@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 分析 · [`t5-quality-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-quality-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-quality-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 18
+
 **研究问题**　成功局中哪些动作阶段耗时较长，又有多少训练窗口反复覆盖这些阶段？
 
 ## 实验设计

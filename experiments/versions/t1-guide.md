@@ -2,6 +2,8 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 采集 · [`t1-guide-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-guide-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-guide-v1.zip) · [全部实验](README.md)
 
+[在线引导](guidance.md) · 原编号 02
+
 **研究问题**　让教师根据本局画面选择介入时刻，比借用另一局的介入时刻更有效吗？
 
 ## 实验设计

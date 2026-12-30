@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 泛化评估 · [`t5-general-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-general-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-general-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 24
+
 **研究问题**　从入屉延长到入屉并关屉后，在线行为克隆对策略表现的影响是否改变？
 
 ## 实验设计

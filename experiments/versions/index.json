@@ -3,6 +3,8 @@
   "source": "6e0cf0e84fa10be767e02a3bd59e029af4671664",
   "experiments": [
     {
+      "number": 1,
+      "route": "guidance",
       "tag": "t1-review-v1",
       "title": "停滞现场复判",
       "kind": "复判",
@@ -18,6 +20,8 @@
       "reuses": []
     },
     {
+      "number": 2,
+      "route": "guidance",
       "tag": "t1-guide-v1",
       "title": "单卡稀疏语言引导",
       "kind": "采集",
@@ -33,6 +37,8 @@
       "reuses": []
     },
     {
+      "number": 3,
+      "route": "guidance",
       "tag": "t1-timing-v1",
       "title": "关屉后的介入时机",
       "kind": "对照",
@@ -50,6 +56,8 @@
       ]
     },
     {
+      "number": 4,
+      "route": "guidance",
       "tag": "t1-stage-v1",
       "title": "阶段切换的跨任务检验",
       "kind": "跨任务",
@@ -67,6 +75,8 @@
       ]
     },
     {
+      "number": 5,
+      "route": "relabel",
       "tag": "t1-hindsight-v1",
       "title": "事后语言重标注先导",
       "kind": "微调",
@@ -81,6 +91,8 @@
       "reuses": []
     },
     {
+      "number": 6,
+      "route": "relabel",
       "tag": "t1-scale-v1",
       "title": "事后重标注扩样",
       "kind": "扩样",
@@ -98,6 +110,8 @@
       ]
     },
     {
+      "number": 7,
+      "route": "guidance",
       "tag": "t1-drawer-v1",
       "title": "逐次视觉判断关屉",
       "kind": "采集",
@@ -115,6 +129,8 @@
       ]
     },
     {
+      "number": 8,
+      "route": "relabel",
       "tag": "t1-agent-v1",
       "title": "三阶段智能体与离线微调",
       "kind": "微调",
@@ -133,6 +149,8 @@
       ]
     },
     {
+      "number": 9,
+      "route": "relabel",
       "tag": "t1-online-v1",
       "title": "单卡三阶段在线强化学习",
       "kind": "在线训练",
@@ -150,40 +168,8 @@
       ]
     },
     {
-      "tag": "t1-three-v1",
-      "title": "三卡分片在线强化学习",
-      "kind": "在线训练",
-      "commit": "13ac221e4715fd91ef92d6791711c42e758db8ab",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "e022d02331a83f7c2909b2d78cf75cf5eb8e9839c857888ae93ab32b94351b40",
-      "entrypoints": [
-        "experiments/history/任务1三卡在线RL-20261229/pipeline.py",
-        "experiments/history/任务1三卡在线RL-20261229/prepare.py",
-        "experiments/history/任务1三卡在线RL-20261229/run1.py",
-        "experiments/history/任务1三卡在线RL-20261229/cycle.py"
-      ],
-      "reuses": [
-        "t1-agent-v1"
-      ]
-    },
-    {
-      "tag": "t1-dynamic-v1",
-      "title": "每 10 步动态选令",
-      "kind": "在线训练",
-      "commit": "d5d86ad85268c8c2eddc0be3f1ad0154ebbf3185",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "4b7a5bbdd8b12f6b890a4fe59199399285008e30c39ff19bb96519c8b437be5a",
-      "entrypoints": [
-        "experiments/history/任务1每10步动态引导-20261229/run1.py",
-        "experiments/history/任务1每10步动态引导-20261229/dispatch.py",
-        "experiments/history/任务1每10步动态引导-20261229/cycle.py",
-        "experiments/history/任务1每10步动态引导-20261229/compare.py"
-      ],
-      "reuses": [
-        "t1-online-v1"
-      ]
-    },
-    {
+      "number": 12,
+      "route": "relabel",
       "tag": "t1-teacher-v1",
       "title": "动态教师与事后重标开关对照",
       "kind": "训练对照",
@@ -199,6 +185,8 @@
       "reuses": []
     },
     {
+      "number": 13,
+      "route": "base",
       "tag": "t1-q-v1",
       "title": "成功轨迹的 Q 引导动作重标",
       "kind": "离线微调",
@@ -215,6 +203,8 @@
       ]
     },
     {
+      "number": 14,
+      "route": "relabel",
       "tag": "t1-baseline-v1",
       "title": "种子 621 同机初评",
       "kind": "初评",
@@ -231,6 +221,8 @@
       ]
     },
     {
+      "number": 15,
+      "route": "base",
       "tag": "t1-swap-v1",
       "title": "种子 622 的组件交叉评估",
       "kind": "交叉评估",
@@ -247,6 +239,8 @@
       ]
     },
     {
+      "number": 16,
+      "route": "base",
       "tag": "t5-audit-v1",
       "title": "双关基线与冻结策略对照审计",
       "kind": "审计",
@@ -262,6 +256,8 @@
       "reuses": []
     },
     {
+      "number": 17,
+      "route": "base",
       "tag": "t5-bc-v1",
       "title": "固定回放的四组离线行为克隆",
       "kind": "离线训练",
@@ -277,6 +273,8 @@
       "reuses": []
     },
     {
+      "number": 18,
+      "route": "base",
       "tag": "t5-quality-v1",
       "title": "成功轨迹的分段动作质量",
       "kind": "分析",
@@ -290,6 +288,8 @@
       "reuses": []
     },
     {
+      "number": 19,
+      "route": "base",
       "tag": "t5-skip-v1",
       "title": "单块五步跳过复演",
       "kind": "开环复演",
@@ -304,6 +304,8 @@
       "reuses": []
     },
     {
+      "number": 20,
+      "route": "base",
       "tag": "t5-branch-v1",
       "title": "同状态五步闭环分支",
       "kind": "闭环评估",
@@ -319,6 +321,8 @@
       "reuses": []
     },
     {
+      "number": 21,
+      "route": "base",
       "tag": "t5-pool-v1",
       "title": "固定回放池的采样分布对照",
       "kind": "采样对照",
@@ -334,6 +338,8 @@
       "reuses": []
     },
     {
+      "number": 22,
+      "route": "base",
       "tag": "t5-q-v1",
       "title": "冻结 Q 评分与监督筛选",
       "kind": "筛选对照",
@@ -351,6 +357,8 @@
       ]
     },
     {
+      "number": 23,
+      "route": "base",
       "tag": "t5-force-v1",
       "title": "FORCE 候选动作重标",
       "kind": "动作重标",
@@ -368,6 +376,8 @@
       ]
     },
     {
+      "number": 24,
+      "route": "base",
       "tag": "t5-general-v1",
       "title": "EXPO 基座的长短目标对照",
       "kind": "泛化评估",
@@ -383,6 +393,8 @@
       "reuses": []
     },
     {
+      "number": 25,
+      "route": "base",
       "tag": "t5-distill-v1",
       "title": "动作重标与 Q 软蒸馏复核",
       "kind": "复核",
@@ -396,6 +408,8 @@
       "reuses": []
     },
     {
+      "number": 26,
+      "route": "base",
       "tag": "t5-dual-v1",
       "title": "双卡在线强化学习旧版",
       "kind": "在线训练",
@@ -410,6 +424,8 @@
       "reuses": []
     },
     {
+      "number": 27,
+      "route": "base",
       "tag": "t5-triple-v1",
       "title": "三卡 C 组在线训练 180 局",
       "kind": "在线训练",
@@ -425,6 +441,8 @@
       "reuses": []
     },
     {
+      "number": 28,
+      "route": "base",
       "tag": "t5-holdout-v1",
       "title": "独立动作种子的留出评估",
       "kind": "留出评估",
@@ -442,6 +460,8 @@
       ]
     },
     {
+      "number": 29,
+      "route": "base",
       "tag": "t5-resume-v1",
       "title": "三卡 C 组续训至 300 局",
       "kind": "续训",
@@ -459,6 +479,8 @@
       ]
     },
     {
+      "number": 30,
+      "route": "support",
       "tag": "multi-5090-v1",
       "title": "五张 RTX 5090 的三任务接续",
       "kind": "调度",

@@ -2,6 +2,10 @@
 
 任务 5 · 布丁入屉并关屉 · 审计 · [`t5-audit-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-audit-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-audit-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 16
+
+历史参照。旧组按有效环境步结算，冻结对照还固定了温度参数。后续 [27](t5-triple.md) 改为按回合更新，批量、随机种子和温度设置也不同。
+
 **研究问题**　关闭在线引导和事后重标注后，更新 VLA 与冻结 VLA 的差异出现在哪个阶段？
 
 ## 实验设计

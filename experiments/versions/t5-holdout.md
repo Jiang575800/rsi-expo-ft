@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 留出评估 · [`t5-holdout-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-holdout-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-holdout-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 28
+
 **研究问题**　环境初态保持不变时，更换动作随机种子会怎样影响各检查点的相对表现？
 
 ## 实验设计

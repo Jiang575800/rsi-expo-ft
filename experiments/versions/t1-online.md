@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 在线训练 · [`t1-online-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-online-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-online-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 09
+
+本轮在固定时点询问教师。下一步 [12](t1-teacher.md) 改为每十步问一次，并在同一训练设置内比较局后监督开与关。
+
 **研究问题**　教师参与采集后，学生能否通过在线更新独立完成关屉和放碗？
 
 ## 实验设计

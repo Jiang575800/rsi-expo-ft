@@ -2,6 +2,8 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 复判 · [`t1-review-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-review-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-review-v1.zip) · [全部实验](README.md)
 
+[在线引导](guidance.md) · 原编号 01
+
 **研究问题**　重新判断是否切换指令，能否帮助机器人在关屉后转向黑碗？
 
 ## 实验设计

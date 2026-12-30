@@ -25,8 +25,20 @@ def main():
     base = index["baseline"]
     require(resolve("v4-base") == base, "V4 基座标签不符")
     seen = {base}
+    numbers = set()
+    labels = {e["tag"] for e in index["experiments"]}
+    routes = {k: (HERE / (k + ".md")).read_text(encoding="utf-8")
+              for k in ("guidance", "relabel", "base")}
+    routes["support"] = (HERE / "README.md").read_text(encoding="utf-8")
     for entry in index["experiments"]:
         tag = entry["tag"]
+        number = entry["number"]
+        route = entry["route"]
+        require(number not in numbers, f"{tag} 原编号重复")
+        numbers.add(number)
+        require(set(entry["reuses"]) <= labels, f"{tag} 缺少依赖版本")
+        note = tag.rsplit("-v", 1)[0] + ".md"
+        require((HERE / note).is_file() and f"]({note})" in routes[route], f"{tag} 缺少路线入口")
         commit = resolve(tag)
         require(commit == entry["commit"] and commit not in seen, f"{tag} 提交不符或重复")
         seen.add(commit)
@@ -43,7 +55,7 @@ def main():
         require({n for n in names if n.startswith(managed)} == expected, f"{tag} 源码范围不符")
         require(set(entry["entrypoints"]) <= expected, f"{tag} 入口缺失")
         require(tag in git("show", f"{commit}:README.md").decode(), f"{tag} 说明缺失")
-    print(f"已核对 V4 基座与 {len(seen)-1} 个独立实验的标签、提交、清单和入口。")
+    print(f"已核对 V4 基座与 {len(seen)-1} 个版本的路线、标签、提交、清单和入口。")
 
 
 if __name__ == "__main__":

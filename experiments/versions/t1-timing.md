@@ -2,6 +2,8 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 对照 · [`t1-timing-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-timing-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-timing-v1.zip) · [全部实验](README.md)
 
+[在线引导](guidance.md) · 原编号 03
+
 **研究问题**　抽屉关稳后，立即提醒放碗还是再等一段时间更合适？
 
 ## 实验设计

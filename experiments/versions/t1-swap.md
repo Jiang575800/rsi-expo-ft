@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 交叉评估 · [`t1-swap-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-swap-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-swap-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 15
+
+诊断附录。只在 [12](t1-teacher.md) 的种子 622 上交换训练前后的组件，不引入新的学习方法。
+
 **研究问题**　训练前后分别替换 VLA 和其余在线组件时，整任务表现如何变化？
 
 ## 实验设计

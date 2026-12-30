@@ -2,6 +2,10 @@
 
 任务 5 · 布丁入屉并关屉 · 离线训练 · [`t5-bc-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-bc-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-bc-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 17
+
+使用 [16](t5-audit.md) 的历史抽样次序，四组均从共同的混合 SFT 权重开始。固定已有数据，仅微调动作模型，避免新采集改变后续训练样本。
+
 **研究问题**　控制抽样顺序后，在线成功动作、局部替换和学习率分别怎样影响 VLA？
 
 ## 实验设计

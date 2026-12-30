@@ -2,6 +2,10 @@
 
 任务 5 · 布丁入屉并关屉 · 闭环评估 · [`t5-branch-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-branch-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-branch-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 20
+
+两支都从同一状态开始，分别做原动作或新动作五步，再交给相同的冻结策略。测试的是执行时的作用，能否教好模型还要看 [21](t5-pool.md)。
+
 **研究问题**　从完全相同的状态出发，保留原五步或由冻结策略重新生成，后续成功率有何差异？
 
 ## 实验设计

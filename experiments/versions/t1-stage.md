@@ -2,6 +2,8 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 跨任务 · [`t1-stage-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-stage-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-stage-v1.zip) · [全部实验](README.md)
 
+[在线引导](guidance.md) · 原编号 04
+
 **研究问题**　首个子目标完成后切换短令的策略，能否迁移到其他连续操作？
 
 ## 实验设计

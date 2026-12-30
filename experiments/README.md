@@ -1,6 +1,6 @@
 # RSI 的 LIBERO 实验代码
 
-**[按实验查看 30 个独立版本、备注与源码下载](versions/README.md)** · [校验版本标签](versions/check.py)
+**[按三条研究路线查看实验设计、备注与源码下载](versions/README.md)** · [校验版本标签](versions/check.py)
 
 本页列出合集的历史目录和部署依赖。单独复查某一实验时，请使用对应标签下的 README 和版本清单。
 
@@ -25,7 +25,7 @@
 | 主令与子任务监督 | [dispatch.py](six_gpu/demo/bundle/dispatch.py) · [rules.py](six_gpu/demo/bundle/rules.py) | 判断何时请求教师，审核子目标窗口，控制采样。 |
 | 成功轨迹 Q 重标 | [study.py](six_gpu/qstudy/bundle/study.py) · [engine.py](six_gpu/qstudy/bundle/engine.py) | 从同一训练后状态比较零权重、原动作、Q 选动作和均匀抽样。 |
 | 同机初评与交叉诊断 | [621 初评](six_gpu/same621/bundle/proof.py) · [622 交叉评估](six_gpu/swap622/bundle/swap_proof.py) | 补齐同机初评，分别交换 VLA 和其余组件。 |
-| 前期实验 | [事后重标注](history/任务1事后重标注-20261224/) · [三阶段 Agent](history/任务1三阶段Agent-20261228/) · [单卡动态引导](history/任务1每10步动态引导-20261229/) | 保留六卡复测前的方案和构建输入。 |
+| 前期实验 | [事后重标注](history/任务1事后重标注-20261224/) · [三阶段 Agent](history/任务1三阶段Agent-20261228/) · [动态教师构建输入](history/任务1每10步动态引导-20261229/) | 保留六卡复测前的方案和构建输入。 |
 
 [六卡调度](six_gpu/chain.py)负责分支交接，[配对复核](six_gpu/analysis.py)负责比较结果。`six_gpu/*/bundle/` 是各实验实际部署版本的公开副本。读代码优先从这里进入。对应的 `build.py` 说明它们怎样从早期版本生成。
 

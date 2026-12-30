@@ -2,6 +2,10 @@
 
 多任务 · 训练调度 · 调度 · [`multi-5090-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/multi-5090-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/multi-5090-v1.zip) · [全部实验](README.md)
 
+[通用调度](README.md) · 原编号 30
+
+只负责调度，不计入三条路线的模型效果对照。
+
 **研究问题**　怎样在同一套资源和准入规则下筛选三项组合任务，并依次安排训练？
 
 ## 实验设计

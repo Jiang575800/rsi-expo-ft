@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 动作重标 · [`t5-force-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-force-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-force-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 23
+
 **研究问题**　在固定成功回放中，替换部分动作标签是否优于保留或屏蔽这些标签？
 
 ## 实验设计

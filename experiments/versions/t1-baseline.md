@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 初评 · [`t1-baseline-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-baseline-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-baseline-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 14
+
+这是 [12](t1-teacher.md) 的配套初评。训练前后需要逐个初态配对，仅凭总成功数相同无法确定是一批可比的现场。
+
 **研究问题**　在相同运行环境下，怎样建立能够与训练后逐局配对的训练前基线？
 
 ## 实验设计

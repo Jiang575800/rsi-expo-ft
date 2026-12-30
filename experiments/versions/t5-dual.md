@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 在线训练 · [`t5-dual-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-dual-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-dual-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 26
+
 **研究问题**　延长在线交互后，冻结 VLA、原始混合监督和仅示范监督的表现如何变化？
 
 ## 实验设计

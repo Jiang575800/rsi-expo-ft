@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 筛选对照 · [`t5-q-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-q-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-q-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 22
+
 **研究问题**　屏蔽低优势动作块，能否比随机屏蔽相同监督量更有效地改善 VLA？
 
 ## 实验设计

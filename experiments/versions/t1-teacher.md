@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 训练对照 · [`t1-teacher-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-teacher-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-teacher-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 12
+
+训练时两组都有在线教师。开启组额外学习核验过的子片段。训练前起点见 [14 同机初评](t1-baseline.md)，定位异常可查 [15 换件诊断](t1-swap.md)。
+
 **研究问题**　在线教师继续参与采集时，加入局后重标监督能否改善撤教师后的策略？
 
 ## 实验设计

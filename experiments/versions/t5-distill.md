@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 复核 · [`t5-distill-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-distill-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-distill-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 25
+
 **研究问题**　将候选筛选和筛选后的概率加权拆开后，各自带来多少增量？
 
 ## 实验设计

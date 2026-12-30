@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 扩样 · [`t1-scale-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-scale-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-scale-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 06
+
+本页合并阅读 05 和 06。[05 先导](t1-hindsight.md)先在同一组动作上换语言，06 保留先导代码，并在独立采集池复验。下载 06 即可获得两阶段的代码。
+
 **研究问题**　放碗短令带来的变化能否在独立采集池和更多训练种子上重现？
 
 ## 实验设计

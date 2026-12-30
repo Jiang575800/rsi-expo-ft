@@ -2,6 +2,8 @@
 
 任务 5 · 布丁入屉并关屉 · 续训 · [`t5-resume-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-resume-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-resume-v1.zip) · [全部实验](README.md)
 
+[EXPO 基座](base.md) · 原编号 29
+
 **研究问题**　从第 180 局的磁盘断点继续训练，完整 EXPO 在后续 120 局中如何变化？
 
 ## 实验设计

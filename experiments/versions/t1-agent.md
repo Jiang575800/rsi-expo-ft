@@ -2,6 +2,10 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 微调 · [`t1-agent-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-agent-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-agent-v1.zip) · [全部实验](README.md)
 
+[事后语言重标注](relabel.md) · 原编号 08
+
+本轮先收集并封存轨迹，只用成功局中通过核验的片段做离线微调。下一步 [09](t1-online.md) 从混合 SFT 重新起步，加入环境交互与在线更新。
+
 **研究问题**　任务规划、实时选令和事后标注能否协同产生可用于微调的动作片段？
 
 ## 实验设计

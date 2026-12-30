@@ -2,6 +2,8 @@
 
 任务 1 · 关屉后把黑碗放到柜顶 · 采集 · [`t1-drawer-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-drawer-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-drawer-v1.zip) · [全部实验](README.md)
 
+[在线引导](guidance.md) · 原编号 07
+
 **研究问题**　每次重规划都观察抽屉，能否更准确地选中第一次放碗提示的时刻？
 
 ## 实验设计
