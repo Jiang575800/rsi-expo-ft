@@ -1,5 +1,13 @@
 # EXPO-FT and Real-Time EXPO-FT
 
+## RSI 实验导航 · 2026 年 12 月
+
+[实验总表与离线校验](experiments/README.md) · [任务 1 动态教师](experiments/six_gpu/demo/bundle/) · [任务 1 成功轨迹 Q 重标](experiments/six_gpu/qstudy/bundle/) · [任务 5 三卡 180 局](experiments/six_gpu/expo/three/) · [任务 5 续训至 300 局](experiments/history/任务5三卡续训300局-20261230/)
+
+本分支从 V4 的 `f868e44` 继续开发。运行 `python3 -B experiments/snapshot.py` 可离线检查源码与部署配置。模型权重、私有回执和站点配置另行保存。
+
+## 第四版基座
+
 本分支包含 RSI 第四版 LIBERO 单任务实验。每个任务用自己的示范做 LoRA SFT，书房可复用第三版书房权重。正式采集使用原版 CPU 物理与控制、GPU 双相机。配置和启动命令见[第四版运行说明](scripts/libero_v4/运行说明.md)。
 
 Code for the papers *"EXPO-FT: Sample-Efficient Reinforcement Learning Finetuning for Vision-Language-Action Models"* and *"Reinforcement Learning for Real-Time Vision-Language-Action Policies"*.
