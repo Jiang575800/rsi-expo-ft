@@ -1,10 +1,18 @@
-# EXPO-FT and Real-Time EXPO-FT
+# RSI · LIBERO 实验代码
 
-## RSI 实验导航 · 2026 年 12 月
+**[按实验查版本、下载源码和查看备注](experiments/versions/README.md)** · [合集运行与校验](experiments/README.md) · [V4 固定基座](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)
 
-[实验总表与离线校验](experiments/README.md) · [任务 1 动态教师](experiments/six_gpu/demo/bundle/) · [任务 1 成功轨迹 Q 重标](experiments/six_gpu/qstudy/bundle/) · [任务 5 三卡 180 局](experiments/six_gpu/expo/three/) · [任务 5 续训至 300 局](experiments/history/任务5三卡续训300局-20261230/)
+本仓库从第四版开始整理。`codex/libero-experiments` 汇集后续实验，`codex/libero-single-task-v4` 保留第四版。每个实验有独立的 Git 标签和 README，标签内只在 V4 上加入该实验及其依赖。
 
-本分支从 V4 的 `f868e44` 继续开发。运行 `python3 -B experiments/snapshot.py` 可离线检查源码与部署配置。模型权重、私有回执和站点配置另行保存。
+| 想了解什么 | 实验入口 | 关键区别 |
+| --- | --- | --- |
+| 任务 1 在线语言引导 | [每 10 步选令](experiments/versions/t1-dynamic.md) · [六卡教师对照](experiments/versions/t1-teacher.md) | 六卡对照固定在线教师，比较事后语言重标注开关。 |
+| 任务 1 动作监督和评估 | [Q 重标](experiments/versions/t1-q.md) · [621 初评](experiments/versions/t1-baseline.md) · [622 交叉评估](experiments/versions/t1-swap.md) | 重标实验会更新模型，另两项只做评估。 |
+| 任务 5 在线训练 | [双卡旧版](experiments/versions/t5-dual.md) · [三卡 180 局](experiments/versions/t5-triple.md) · [续训至 300 局](experiments/versions/t5-resume.md) | 双卡冻结组在第 85 局停止。续训使用三卡版第 180 局断点。 |
+| 任务 5 监督与对照 | [固定池](experiments/versions/t5-pool.md) · [Q 筛选](experiments/versions/t5-q.md) · [FORCE](experiments/versions/t5-force.md) · [留出评估](experiments/versions/t5-holdout.md) | 分开查看抽样分布、监督筛选、动作替换和评估种子。 |
+| 多任务排队 | [五张 RTX 5090](experiments/versions/multi-5090.md) | 依次安排任务 5、63 和 45。 |
+
+在仓库根目录运行 `python3 -B experiments/snapshot.py` 即可离线核对源码与配置。模型、回放、私有回执和站点配置另行保存。
 
 ## 第四版基座
 

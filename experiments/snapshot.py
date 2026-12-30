@@ -115,7 +115,8 @@ def export(dest, index, files, config):
         with path.open("xb") as stream:
             stream.write(data)
 
-    save("config.zip", config)
+    if config is not None:
+        save("config.zip", config)
     for name, source in index["task5"].items():
         save("output/" + name, files[source])
     for name, data in files.items():
@@ -135,15 +136,18 @@ def main():
     index = json.loads((ROOT / "snapshot.json").read_bytes())
     files = load_sources(index)
     check_bundles(files)
-    config = pack_task1(index["task1"], files)
-    check(sha(config) == index["config_zip_sha256"], "任务 1 配置包摘要不同，请核对 Python 与 zlib 版本")
+    config = None
+    if index["task1"]:
+        config = pack_task1(index["task1"], files)
+        check(sha(config) == index["config_zip_sha256"], "任务 1 配置包摘要不同，请核对 Python 与 zlib 版本")
     print(f"已核对 {len(files)} 份源码和配置，任务 1 部署包 {len(index['task1'])} 项，"
           f"任务 5 路径映射 {len(index['task5'])} 项。")
     if args.export:
         if args.settings:
             files = configure(files, args.settings)
             check_bundles(files)
-            check(pack_task1(index["task1"], files) == config, "基础配置包不应包含站点参数")
+            if config is not None:
+                check(pack_task1(index["task1"], files) == config, "基础配置包不应包含站点参数")
         export(args.export, index, files, config)
         print("已导出本地文件。未连接云端，未执行实验。")
 

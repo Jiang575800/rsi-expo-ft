@@ -1,5 +1,9 @@
 # RSI 的 LIBERO 实验代码
 
+**[按实验查看 30 个独立版本、备注与源码下载](versions/README.md)** · [校验版本标签](versions/check.py)
+
+本页列出合集的历史目录和部署依赖。单独复查某一实验时，请使用对应标签下的 README 和版本清单。
+
 这里整理了 2026 年 12 月的任务 1 和任务 5 实验。基线为 V4 提交 `f868e44`。查某次实验时，先看下表中的实际入口，再看它调用的 [EXPO 学习器](../expo_ft/agents/alg/expo_ft.py) 和 [π0.5 策略](../expo_ft/agents/vla/pi05.py)。
 
 ## 任务 5 · 布丁入屉并关屉
