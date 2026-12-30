@@ -1,6 +1,6 @@
 # C3 用 Q 给动作打分，能教出更好的 VLA 吗？
 
-[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C3-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C3-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
+[三个实验的关系](../C123.md)　[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
 
 C2 发现，直接换掉局部动作有时能救回一局，有时也会丢掉一局。这里检验动作价值网络 Q 能否指出哪些动作值得模仿。B1 保留动作、改训练指令。本组保留指令，改变动作标签或它在损失中的权重。
 
@@ -47,7 +47,7 @@ C2 发现，直接换掉局部动作有时能救回一局，有时也会丢掉�
 
 ```sh
 python3 -B experiments/snapshot.py --experiment C3
-python3 -B experiments/snapshot.py --experiment C3 --export ../C3-v1.0-export
+python3 -B experiments/snapshot.py --experiment C3 --export ../C123-C3-export
 ```
 
 **复现实验还需要**　固定池、分支结果、冻结 Q 与编码器、候选集及任务 1 联调断点。13 修改监督动作，单列为迁移对照。

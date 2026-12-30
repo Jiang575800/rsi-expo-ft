@@ -1,6 +1,6 @@
 # C2 成功轨迹里的五步动作值得保留吗？
 
-[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C2-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C2-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
+[三个实验的关系](../C123.md)　[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
 
 C1 发现，模仿在线成功轨迹后，机器人反而更难完成布丁入屉并关屉的任务。一个可能的解释是，机器人偶尔做了多余或有害的动作，随后又自行纠正，整局成功把这些问题掩盖了。
 
@@ -46,7 +46,7 @@ C1 发现，模仿在线成功轨迹后，机器人反而更难完成布丁入�
 
 ```sh
 python3 -B experiments/snapshot.py --experiment C2
-python3 -B experiments/snapshot.py --experiment C2 --export ../C2-v1.0-export
+python3 -B experiments/snapshot.py --experiment C2 --export ../C123-C2-export
 ```
 
 **复现实验还需要**　原始回放、初态与动作切点、16 的抽样审计产物及冻结接管策略。19 按旧动作开环复演，20 允许重新决策。

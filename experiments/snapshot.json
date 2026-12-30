@@ -2383,23 +2383,36 @@
     },
     "C1": {
       "path": "C_expo_base/C1_replay_bc",
-      "tag": "C1-v1.0",
-      "sha256": "5a93782d79bfb7c9c44294d8761b0b9123939f8c4f6d29b14e0dadd455911bf7"
+      "tag": "C123-v1.0",
+      "sha256": "25f2f5ea98127e2f9136497e410665a514b267e6b0b086da6813aa6a3af38781"
     },
     "C2": {
       "path": "C_expo_base/C2_action_quality",
-      "tag": "C2-v1.0",
-      "sha256": "dba4772b655dfdd315980ca104a59cf4dc79fbac9e2148e9fa507ed4f99989e2"
+      "tag": "C123-v1.0",
+      "sha256": "b28ffffb9e750d95eeda9fd799284a5ceadf7fef42c00c2cc585bf4e49af9ae3"
     },
     "C3": {
       "path": "C_expo_base/C3_q_relabel",
-      "tag": "C3-v1.0",
-      "sha256": "0aed549080369ec5a553f29d9eabf5f8329d7e1b68f11e5113a08e1fcd4ad070"
+      "tag": "C123-v1.0",
+      "sha256": "3c767188d7b2ac79d1f3df7e8a81150d67ad0a65213c75e52bc5b206d970519e"
     },
     "C5": {
       "path": "C_expo_base/C5_online_rl",
       "tag": "C5-v1.0",
       "sha256": "dbde90e337c0fda680f6b4290e256436a3d98c6399429a659287a296358d7c39"
+    }
+  },
+  "groups": {
+    "C123": {
+      "tag": "C123-v1.0",
+      "title": "成功回放与 VLA 动作监督",
+      "members": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "readme": "C_expo_base/C123.md",
+      "sha256": "22106d54cfe4185fc5e1e1809d8797e24042db347e7648e3cf28c504dbc0ec76"
     }
   }
 }

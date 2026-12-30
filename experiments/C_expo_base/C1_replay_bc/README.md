@@ -1,6 +1,6 @@
 # C1 成功回放能教好 VLA 吗？
 
-[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C1-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
+[三个实验的关系](../C123.md)　[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
 
 **在任务 5 的固定回放实验里，混入机器人自己成功时的动作，三个训练种子的整局成绩都低于只学专家的对照。** 任务要求在 200 步内把布丁放进顶层抽屉并关好。仅把布丁放进去不算成功。
 
@@ -50,7 +50,7 @@
 
 ```sh
 python3 -B experiments/snapshot.py --experiment C1
-python3 -B experiments/snapshot.py --experiment C1 --export ../C1-v1.0-export
+python3 -B experiments/snapshot.py --experiment C1 --export ../C123-C1-export
 ```
 
 **复现实验还需要**　历史回放、专家示范、初始权重与抽样清单。16 是数据来源审计，17 和 21 的数据组成与更新预算不同。

@@ -15,17 +15,9 @@
     "tag": "B2-v1.0",
     "commit": "4167a1ab19d52bd1c8861af4593e3775d03a5ff9"
   },
-  "C1": {
-    "tag": "C1-v1.0",
-    "commit": "7e011219e904ff6b60a7b021eed0db3d20d902ce"
-  },
-  "C2": {
-    "tag": "C2-v1.0",
-    "commit": "236e7d67faf6cddcce6ab744792a5de1ff80d088"
-  },
-  "C3": {
-    "tag": "C3-v1.0",
-    "commit": "44978b2d9034a450c490a42116b0ce28b1daef55"
+  "C123": {
+    "tag": "C123-v1.0",
+    "commit": "0ad552e6ab81168fe9091201a12aa1c11ac7e6e8"
   },
   "C5": {
     "tag": "C5-v1.0",

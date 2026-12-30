@@ -1,12 +1,12 @@
 # C　EXPO 基座调整
 
-把动作生成和动作选择分开评估。C1–C3 追查回放与监督，C5 检查在线训练的稳定性。
+C 路线分两个版本。**[C123](C123.md) 研究 VLA 应该模仿哪些动作。[C5](C5_online_rl/README.md) 冻结 VLA，单独研究在线训练。**
+
+[C1 发现现象](C1_replay_bc/README.md) → [C2 检验一种解释](C2_action_quality/README.md) → [C3 尝试改进监督](C3_q_relabel/README.md)。C2 只测试执行时换动作的影响，尚未证实退化的原因。C3 直接改变训练标签，检验方法能否改善微调后的表现。
 
 | 实验 | 用途与结果 | 版本 |
 | --- | --- | --- |
-| [C1　成功回放与 VLA 微调](C1_replay_bc/README.md) | 三个种子各测 30 局，纯专家组成功 27、27、25 局，混合组为 18、16、14 局。 | [C1-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v1.0) |
-| [C2　成功轨迹的局部动作质量](C2_action_quality/README.md) | 184 个切点各配 3 次，原动作成功 476/552，替代动作成功 478/552。 | [C2-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C2-v1.0) |
-| [C3　Q 评分、动作筛选与动作重标注](C3_q_relabel/README.md) | 任务 5 固定池中，Q 软蒸馏比随机替换多成功 3 和 4 局。任务 1 未复现同样收益。 | [C3-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C3-v1.0) |
+| [C123　成功回放与 VLA 动作监督](C123.md) | C1 发现混入成功回放后退化。C2 换掉五步动作未见明确净收益。C3 转向改变训练动作，任务 5 有改善，任务 1 未复现。 | [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) |
 | [C5　冻结 VLA 的在线训练与 300 局续训](C5_online_rl/README.md) | 第 60 局为 9/30，第 300 局主评 27/30。同一权重更换评估种子后为 22/30。 | [C5-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C5-v1.0) |
 
 ## 按旧记录查找

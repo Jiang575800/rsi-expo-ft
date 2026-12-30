@@ -11,6 +11,10 @@ python3 -B experiments/snapshot.py --export ../rsi-export
 
 第一条检查本版文档、结果摘要、代码、模型配置和依赖清单。含任务 1 时还重建配置 ZIP，压缩库版本差异可能影响 ZIP 字节校验。第二条在仓库外创建一个不存在的目录并导出文件。需要从合集只取一项时，给任一命令追加 `--experiment B1` 等编号。导出与校验均不训练、不占用 GPU、不请求教师。
 
+## C123 怎样选实验
+
+[C123](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 同时包含 C1、C2、C3。用 `--experiment C123` 选择整组，用 `--experiment C1`、`--experiment C2` 或 `--experiment C3` 选择单项。共用代码只存一份。每项的结果表单独导出。C5 仍单独发布。
+
 ## 源码如何对应运行目录
 
 1. 进入所选实验的 README，看实际对照、测法和入口文件。各自的 `configs/experiment.json` 记录旧编号、版本、外部依赖所需源码、入口和结果摘要。
@@ -29,7 +33,7 @@ python3 -B experiments/snapshot.py --settings ../site.local.json --export ../rsi
 
 ## 在主分支检查合集
 
-第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条需要完整的主分支历史、`v4-base` 和八个实验标签。独立源码包使用本页开头的校验命令。
+第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条需要完整的主分支历史、`v4-base` 和六个研究版本标签。独立源码包使用本页开头的校验命令。
 
 ```sh
 python3 -B experiments/check_offline.py

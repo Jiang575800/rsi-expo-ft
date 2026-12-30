@@ -77,6 +77,24 @@ def check_exports(parent):
             snapshot.check(not snapshot.MARKER.search(content), f"{code} 仍有站点占位符 {path}")
             compile(content, path.name, "exec")
 
+    for code, group in index.get("groups", {}).items():
+        dest = parent / code
+        run(snapshot.ROOT, "snapshot.py", "--experiment", code,
+            "--settings", str(settings), "--export", str(dest))
+        # 联合导出必须恰好等于成员单独导出的并集，共享文件只能有一种内容。
+        expected = {}
+        for member in group["members"]:
+            folder = parent / member
+            for p in folder.rglob("*"):
+                if p.is_file():
+                    name = p.relative_to(folder)
+                    digest = snapshot.sha(p.read_bytes())
+                    snapshot.check(expected.setdefault(name, digest) == digest, f"依赖冲突 {name}")
+        actual = {p.relative_to(dest): snapshot.sha(p.read_bytes())
+                  for p in dest.rglob("*") if p.is_file()}
+        snapshot.check(actual == expected, f"{code} 组内联合导出不一致")
+        print(f"{code} 导出与成员独立导出逐文件一致，共 {len(actual)} 份文件。")
+
 
 def main():
     snapshot.check(__debug__, "请勿使用 -O 关闭断言")

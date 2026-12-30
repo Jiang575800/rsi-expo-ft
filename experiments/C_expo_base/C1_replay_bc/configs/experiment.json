@@ -1,6 +1,6 @@
 {
   "id": "C1",
-  "tag": "C1-v1.0",
+  "tag": "C123-v1.0",
   "title": "成功回放与 VLA 微调",
   "role": "固定回放训练对照",
   "finding": "三个种子各测 30 局，纯专家组成功 27、27、25 局，混合组为 18、16、14 局。",
@@ -27,7 +27,7 @@
   ],
   "reports": {
     "results/summary.csv": "d8247df226b9758f26f01b1f14ef0a9ffdf14495221e07a94ec99e8abd9ef3a0",
-    "README.md": "427f2f815278f4e896c9c615c3550b60b2b20e643e5993550d0cd3d97dbfb644"
+    "README.md": "8a020673b0e0e752c2104b65aac8b8c9bbecb5bd5ed7fdae8592bc742be67606"
   },
   "task1": false,
   "deploy": [

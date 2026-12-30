@@ -1,4 +1,4 @@
-"""核验主分支旧编号、V4 与八个独立实验。无需历史实验标签。"""
+"""核验主分支旧编号、V4 与各研究版本。无需历史实验标签。"""
 import json
 from pathlib import Path
 import subprocess
@@ -58,40 +58,45 @@ def main():
                 require(catalog["storage"][name].startswith(folder) and record["version"] is None,
                         f"旧 {number} 归档位置错误")
     require(set(old) == set(range(1, 31)) - {10, 11}, "历史编号缺失")
-    require(set(versions) == set(catalog["packages"]), "新版索引不完整")
+    units = snapshot.release_units(catalog)
+    require(set(versions) == set(units), "发布索引不完整")
     seen = set()
     release_commits = set()
-    for key, item in catalog["packages"].items():
-        spec = snapshot.manifest(catalog, key)
-        expected = snapshot.select(catalog, key)
-        tag = item["tag"]
+    for code, members in units.items():
+        expected = snapshot.select(catalog, code)
+        tag = expected["packages"][members[0]]["tag"]
         commit = resolve(tag)
-        require(versions[key] == dict(tag=tag, commit=commit), f"{tag} 版本指针不符")
+        require(versions[code] == dict(tag=tag, commit=commit), f"{tag} 版本指针不符")
         require(commit not in release_commits, f"{tag} 不是独立版本")
         release_commits.add(commit)
-        require(git("merge-base", "--is-ancestor", base, commit) == b"", tag)
-        for number in spec["legacy"]:
-            require(number in old and number not in seen, f"旧号 {number} 重复或未知")
-            require(old[number]["version"] == key, f"旧号 {number} 所属版本有误")
-            seen.add(number)
-            require(all(p.removeprefix("experiments/") in expected["files"]
-                        for p in old[number]["entrypoints"]), f"{tag} 缺旧入口 {number}")
-        # 当前说明可以修订链接。冻结版要按自身的文档摘要校验，其余内容逐项对照。
-        prefix = "experiments/" + item["path"] + "/"
-        packed = git("show", f"{commit}:{prefix}configs/experiment.json")
-        frozen = json.loads(packed)
-        spec["reports"]["README.md"] = frozen["reports"]["README.md"]
-        require(spec == frozen, f"{tag} 发布配置或结果清单有变化")
+        require(git("show", "-s", "--format=%P", commit).decode().strip() == base, tag)
         published = json.loads(git("show", f"{commit}:experiments/snapshot.json"))
-        expected["packages"][key] = dict(item, sha256=snapshot.sha(packed))
-        require(published == expected, f"{tag} 文件或部署清单不对应")
         current = tree(commit)
-        wanted = dict(expected["storage"])
-        files = {k: wanted.get(k, k) for k in expected["files"]}
-        hashes = {(n[3:] if n.startswith("../") else "experiments/" + n): expected["files"][k]
-                  for k, n in files.items()}
-        hashes[prefix + "configs/experiment.json"] = snapshot.sha(packed)
-        hashes.update({prefix + p: sha for p, sha in spec["reports"].items()})
+        hashes = {}
+        for name, digest in expected["files"].items():
+            path = name[3:] if name.startswith("../") else "experiments/" + expected["storage"][name]
+            hashes[path] = digest
+        for group in expected.get("groups", {}).values():
+            hashes["experiments/" + group["readme"]] = group["sha256"]
+        for key in members:
+            item = expected["packages"][key]
+            spec = snapshot.manifest(catalog, key)
+            for number in spec["legacy"]:
+                require(number in old and number not in seen, f"旧号 {number} 重复或未知")
+                require(old[number]["version"] == key, f"旧号 {number} 所属实验有误")
+                seen.add(number)
+                require(all(p.removeprefix("experiments/") in spec["sources"]
+                            for p in old[number]["entrypoints"]), f"{key} 缺旧入口 {number}")
+            # 主分支可维护导航链接，发布包仍按本版的文档摘要校验。
+            prefix = "experiments/" + item["path"] + "/"
+            packed = git("show", f"{commit}:{prefix}configs/experiment.json")
+            frozen = json.loads(packed)
+            spec["reports"]["README.md"] = frozen["reports"]["README.md"]
+            require(spec == frozen, f"{key} 发布配置或结果清单有变化")
+            expected["packages"][key] = dict(item, sha256=snapshot.sha(packed))
+            hashes[prefix + "configs/experiment.json"] = snapshot.sha(packed)
+            hashes.update({prefix + p: h for p, h in spec["reports"].items()})
+        require(published == expected, f"{tag} 文件或部署清单不对应")
         allowed = {"experiments/" + p for p in ["snapshot.py", "snapshot.json", "README.md",
                    ".gitignore", ".gitattributes", "conftest.py", "site.example.json"]}
         actual = {p for p in current if p.startswith("experiments/")}
@@ -104,7 +109,7 @@ def main():
             for path, digest in hashes.items():
                 require(snapshot.sha(tar.extractfile(path).read()) == digest, f"{tag} 文件有变 {path}")
         require(tag in git("show", f"{commit}:README.md").decode(), tag)
-        print(f"{tag}  {commit[:7]}  {len(files)} 份源码和配置")
+        print(f"{tag}  {commit[:7]}  {len(expected['files'])} 份源码和配置")
     require(seen == set(old) - {24, 30}, "归档、工具或合并范围不符")
     print(f"核验通过，V4、{len(old)} 份历史记录和 {len(versions)} 个独立版本。")
 

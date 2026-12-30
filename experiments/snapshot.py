@@ -36,24 +36,61 @@ def manifest(index, key):
     return spec
 
 
+def release_units(index):
+    """实验可单独导出。属于同一组的实验共用一个发布标签。"""
+    units = {}
+    owners = set()
+    packages = index["packages"]
+    for code, group in index.get("groups", {}).items():
+        keys = group["members"]
+        check(code not in packages and len(keys) >= 2, f"{code} 分组无效")
+        for key in keys:
+            check(key in packages and key not in owners, f"{key} 重复分组或不存在")
+            check(packages[key]["tag"] == group["tag"], f"{key} 组标签不一致")
+            owners.add(key)
+        units[code] = keys
+    units.update({key: [key] for key in packages if key not in owners})
+    tags = [packages[keys[0]]["tag"] for keys in units.values()]
+    check(len(set(tags)) == len(tags), "不同发布版本使用了相同标签")
+    return units
+
+
 def select(index, key):
-    spec = manifest(index, key)
-    files = {k: index["files"][k] for k in spec["sources"]}
+    group = index.get("groups", {}).get(key)
+    members = release_units(index)[key] if group else [key]
+    sources, deploy = set(), set()
+    include_task1 = False
+    for member in members:
+        spec = manifest(index, member)
+        local = set(spec["sources"])
+        needed = [index["task5"][p] for p in spec["deploy"]] + spec["entrypoints"]
+        if spec["task1"]:
+            check(index["task1"], f"{member} 缺少任务 1 配置")
+            needed.extend(row[1] for row in index["task1"])
+            include_task1 = True
+        for name in needed:
+            check(name in local, f"{member} 缺少依赖 {name}")
+        sources.update(local)
+        deploy.update(spec["deploy"])
+    files = {name: index["files"][name] for name in sorted(sources)}
     paths = {k: index["storage"][k] for k in files if not k.startswith("../")}
-    task5 = {k: index["task5"][k] for k in spec["deploy"]}
-    task1 = index["task1"] if spec["task1"] else []
-    for name in list(task5.values()) + [r[1] for r in task1] + spec["entrypoints"]:
-        check(name in files, f"{key} 缺少依赖 {name}")
+    task5 = {k: index["task5"][k] for k in sorted(deploy)}
+    task1 = index["task1"] if include_task1 else []
     check(len(set(paths.values())) == len(paths), f"{key} 源文件路径冲突")
-    return dict(baseline=index["baseline"], packages={key: index["packages"][key]},
-                files=files, storage=paths, task5=task5, task1=task1,
-                config_zip_sha256=index["config_zip_sha256"] if task1 else None)
+    result = dict(baseline=index["baseline"], files=files, storage=paths, task5=task5,
+                  packages={m: index["packages"][m] for m in members}, task1=task1,
+                  config_zip_sha256=index["config_zip_sha256"] if task1 else None)
+    if group:
+        check(sha((ROOT / group["readme"]).read_bytes()) == group["sha256"],
+              f"{key} 实验综述有变化")
+        result["groups"] = {key: group}
+    return result
 
 
 def validate(index, key=None):
     if key:
         return select(index, key)
-    for code in index["packages"]:
+    for code in release_units(index):
         select(index, code)
     return index
 
@@ -179,8 +216,9 @@ def main():
     if args.settings and not args.export:
         parser.error("--settings 需与 --export 一起使用")
     index = json.loads((ROOT / "snapshot.json").read_bytes())
-    if args.experiment and args.experiment not in index["packages"]:
-        parser.error("可选实验 " + ", ".join(index["packages"]))
+    choices = [*index["packages"], *index.get("groups", {})]
+    if args.experiment and args.experiment not in choices:
+        parser.error("可选实验或实验组 " + ", ".join(choices))
     index = validate(index, args.experiment)
     files = load_sources(index)
     check_bundles(files)

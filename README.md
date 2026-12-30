@@ -2,7 +2,7 @@
 
 这里主要研究两个任务。任务 1 要关好抽屉并把黑碗放上柜顶，任务 5 要把布丁放进抽屉并关好。A 研究执行时何时提醒机器人，B 研究事后怎样给动作配指令，C 研究基座该怎样生成和选择动作。
 
-[第四版基座 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)　[运行与导出](experiments/README.md)　[旧编号对照](experiments/versions/README.md)　[八个独立版本](https://github.com/Jiang575800/rsi-expo-ft/releases)
+[第四版基座 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)　[运行与导出](experiments/README.md)　[旧编号对照](experiments/versions/README.md)　[六个研究版本](https://github.com/Jiang575800/rsi-expo-ft/releases)
 
 **重标注的独立证据请看 [B1](experiments/B_language_relabel/B1_fixed_replay/README.md)。** B2 仅记录在线选令、局末复核、联合更新和撤教师评测能否顺利衔接。训练后采到的轨迹也在变，联调结果不能证明或否定重标注模块的效果。
 
@@ -26,18 +26,18 @@
 
 ## [C　EXPO 基座调整](experiments/C_expo_base/README.md)
 
-把动作生成和动作选择分开评估。C1–C3 追查回放与监督，C5 检查在线训练的稳定性。
+C 路线分两个版本。**[C123](experiments/C_expo_base/C123.md) 研究 VLA 应该模仿哪些动作。[C5](experiments/C_expo_base/C5_online_rl/README.md) 冻结 VLA，单独研究在线训练。**
+
+[C1 发现现象](experiments/C_expo_base/C1_replay_bc/README.md) → [C2 检验一种解释](experiments/C_expo_base/C2_action_quality/README.md) → [C3 尝试改进监督](experiments/C_expo_base/C3_q_relabel/README.md)。C2 只测试执行时换动作的影响，尚未证实退化的原因。C3 直接改变训练标签，检验方法能否改善微调后的表现。
 
 | 实验 | 用途与结果 | 版本 |
 | --- | --- | --- |
-| [C1　成功回放与 VLA 微调](experiments/C_expo_base/C1_replay_bc/README.md) | 三个种子各测 30 局，纯专家组成功 27、27、25 局，混合组为 18、16、14 局。 | [C1-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v1.0) |
-| [C2　成功轨迹的局部动作质量](experiments/C_expo_base/C2_action_quality/README.md) | 184 个切点各配 3 次，原动作成功 476/552，替代动作成功 478/552。 | [C2-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C2-v1.0) |
-| [C3　Q 评分、动作筛选与动作重标注](experiments/C_expo_base/C3_q_relabel/README.md) | 任务 5 固定池中，Q 软蒸馏比随机替换多成功 3 和 4 局。任务 1 未复现同样收益。 | [C3-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C3-v1.0) |
+| [C123　成功回放与 VLA 动作监督](experiments/C_expo_base/C123.md) | C1 发现混入成功回放后退化。C2 换掉五步动作未见明确净收益。C3 转向改变训练动作，任务 5 有改善，任务 1 未复现。 | [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) |
 | [C5　冻结 VLA 的在线训练与 300 局续训](experiments/C_expo_base/C5_online_rl/README.md) | 第 60 局为 9/30，第 300 局主评 27/30。同一权重更换评估种子后为 22/30。 | [C5-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C5-v1.0) |
 
 ## 怎样使用
 
-查看一项实验时，先读它的结果表和对照条件，再进入源码。下载对应 Release 可获得以 V4 为公共起点的独立版本。主分支收录所有路线，共用的部署文件只维护一份。
+查看一项实验时，先读它的结果表和对照条件，再进入源码。下载对应 Release 可获得以 V4 为公共起点的研究版本。C1、C2、C3 共用 C123 版本号，仍可按实验单独导出。主分支收录所有路线，共用的部署文件只维护一份。
 
 ```sh
 python3 -B experiments/snapshot.py --experiment B1
