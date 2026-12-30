@@ -1,0 +1,85 @@
+{
+  "source": "gs://openpi-assets/checkpoints/pi05_libero",
+  "objects": {
+    "assets/physical-intelligence/libero/norm_stats.json": {
+      "bytes": 1914,
+      "crc32c": "l595yA==",
+      "generation": "1757354341826612"
+    },
+    "params/_METADATA": {
+      "bytes": 23493,
+      "crc32c": "Pv6Rvg==",
+      "generation": "1757354341847223"
+    },
+    "params/_sharding": {
+      "bytes": 17952,
+      "crc32c": "LEfJOw==",
+      "generation": "1757354341829429"
+    },
+    "params/array_metadatas/process_0": {
+      "bytes": 9062,
+      "crc32c": "PlgOXQ==",
+      "generation": "1757354341837422"
+    },
+    "params/d/98a77a52a8eb845ae4830eb7fe983979": {
+      "bytes": 42307,
+      "crc32c": "SGdLxw==",
+      "generation": "1757354341898666"
+    },
+    "params/manifest.ocdbt": {
+      "bytes": 120,
+      "crc32c": "SGdLxw==",
+      "generation": "1757354341840925"
+    },
+    "params/ocdbt.process_0/d/0eaaecefaa9720d30a32cc56e65fd345": {
+      "bytes": 2449323387,
+      "crc32c": "RnXVZg==",
+      "generation": "1757354342041664"
+    },
+    "params/ocdbt.process_0/d/155391c1cbf93a1be16266de052e5b48": {
+      "bytes": 2307885530,
+      "crc32c": "Zdn1CA==",
+      "generation": "1757354341926731"
+    },
+    "params/ocdbt.process_0/d/2b6985f48e9da86f68627a7608c5bc25": {
+      "bytes": 1077,
+      "crc32c": "SGdLxw==",
+      "generation": "1757354341840735"
+    },
+    "params/ocdbt.process_0/d/475fab3ee8821662585a8cde3eb32e22": {
+      "bytes": 2150232827,
+      "crc32c": "yuEuTQ==",
+      "generation": "1757354341938583"
+    },
+    "params/ocdbt.process_0/d/6c54da5a6f62c20a09c0f3f8c3329e00": {
+      "bytes": 1608436908,
+      "crc32c": "gpmyhg==",
+      "generation": "1757354341906218"
+    },
+    "params/ocdbt.process_0/d/896bf93c5cf2e8ddd274a6ea0a2feec0": {
+      "bytes": 2240080987,
+      "crc32c": "4+0XtA==",
+      "generation": "1757354341915025"
+    },
+    "params/ocdbt.process_0/d/bc613ff288a162563e622d01bb60622a": {
+      "bytes": 217,
+      "crc32c": "SGdLxw==",
+      "generation": "1757354341886074"
+    },
+    "params/ocdbt.process_0/d/bda87d9791f23df771cd2d15293780cc": {
+      "bytes": 2926522,
+      "crc32c": "Ibt0iQ==",
+      "generation": "1757354341848154"
+    },
+    "params/ocdbt.process_0/d/efbb46173882cb35ed41ffe0c2db8a5e": {
+      "bytes": 1680102856,
+      "crc32c": "nhZ3lQ==",
+      "generation": "1757354341921326"
+    },
+    "params/ocdbt.process_0/manifest.ocdbt": {
+      "bytes": 322,
+      "crc32c": "SGdLxw==",
+      "generation": "1757354341843968"
+    }
+  }
+}
