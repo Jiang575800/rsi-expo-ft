@@ -1,0 +1,12 @@
+{
+  "subtasks": [
+    {
+      "subtask_id": "PUT_PUDDING_IN_TOP_DRAWER",
+      "instruction": "put the chocolate pudding in the top drawer of the cabinet"
+    },
+    {
+      "subtask_id": "CLOSE_TOP_DRAWER",
+      "instruction": "close the top drawer of the cabinet"
+    }
+  ]
+}

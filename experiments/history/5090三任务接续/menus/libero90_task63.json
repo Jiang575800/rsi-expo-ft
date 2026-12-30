@@ -1,0 +1,12 @@
+{
+  "subtasks": [
+    {
+      "subtask_id": "PUT_RIGHT_BOWL_IN_TRAY",
+      "instruction": "pick up the black bowl on the right and put it in the tray"
+    },
+    {
+      "subtask_id": "STACK_BOWL_IN_TRAY",
+      "instruction": "stack the black bowl outside the tray on top of the black bowl in the tray"
+    }
+  ]
+}

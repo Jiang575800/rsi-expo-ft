@@ -1,0 +1,12 @@
+{
+  "subtasks": [
+    {
+      "subtask_id": "TURN_ON_STOVE",
+      "instruction": "turn on the stove"
+    },
+    {
+      "subtask_id": "PUT_PAN_ON_STOVE",
+      "instruction": "put the frying pan on the stove"
+    }
+  ]
+}

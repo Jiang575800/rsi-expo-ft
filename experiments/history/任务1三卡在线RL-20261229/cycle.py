@@ -1,0 +1,304 @@
+"""任务 1。三卡完整 EXPO 和本地视觉教师按观测交互，轮末再学习。"""
+
+from run1 import D, write, waitfile, sha, u
+from contextlib import closing
+from pathlib import Path
+import os, sys, io, json, zipfile, time, traceback
+import numpy as np
+from PIL import Image
+import jax
+import task1_zero_api as base
+from expo_ft.libero_driver import settle_v4_episode
+
+
+def read(p):
+    return json.loads(p.read_bytes())
+
+
+MENU = read(D / "plan.json")["menu"]
+CASES = [12, 8, 5, 6, 9, 1, 2, 3, 4, 7, 10, 11, 0, 13, 8, 9, 5, 6]
+TEST = list(range(20, 25))
+assert (
+    MENU["MAIN"] == base.MAIN
+    and MENU["PUT"] == base.PUT
+    and MENU["CLOSE"] == "close the top drawer of the cabinet"
+)
+assert [read(D / "plan.json")["plan"][k] for k in ("action", "first", "second")] == [
+    "accept",
+    "CLOSE",
+    "PUT",
+]
+
+
+def frame(obs):
+    im = Image.fromarray(np.concatenate([obs["image"], obs["wrist_image"]], axis=1))
+    assert im.size == (512, 256)
+    b = io.BytesIO()
+    im.save(b, format="JPEG", quality=95, subsampling=0)
+    return b.getvalue()
+
+
+def send(name, meta, data):
+    dest = D / (name + ".zip")
+    temp = dest.with_suffix(".part")
+    with zipfile.ZipFile(temp, "w") as z:
+        for k, b in [
+            (
+                "meta.json",
+                json.dumps(meta, sort_keys=True, ensure_ascii=False).encode(),
+            ),
+            *data.items(),
+        ]:
+            z.writestr(zipfile.ZipInfo(k), b)
+    if dest.exists():
+        assert sha(dest) == sha(temp), name
+    else:
+        temp.replace(dest)
+    return sha(dest)
+
+
+def ask(e, t, obs, frames):
+    name = f"g{e:02d}-{t}"
+    meta = dict(
+        ep=e,
+        t=t,
+        plan=sha(D / "plan.json"),
+        state=np.asarray(obs["state"]).tolist(),
+        active="MAIN",
+    )
+    token = send(
+        name, meta, {f"{e}-{k}.jpg": frames[k] for k in [0, *range(t - 4, t + 1)]}
+    )
+    print("等待在线教师", name, time.time(), flush=True)
+    p = D / ("answer-" + name + ".json")
+    waitfile(p)
+    ans = read(p)
+    assert (
+        ans["input"] == token
+        and ans["ep"] == e
+        and ans["t"] == t
+        and ans["choice"] in ["MAIN", "PUT"]
+        and ans["threads"]
+    )
+    print("在线选令", e, t, ans["choice"], flush=True)
+    return ans
+
+
+def teacher_off(a, task, phase):
+    out = []
+    for k in ("vla", "expo"):
+        for i in TEST:
+            d, _ = episode(a, task, i, 0, k, 812701, None)
+            write(D / f"{phase}-{k}-{i}.json", d)
+            m = metrics(d)
+            out.append(m)
+            print(
+                phase, k, i, m["success"], m["n"], m["closed"], m["placed"], flush=True
+            )
+    return out
+
+
+def metrics(d):
+    return {
+        **{
+            k: d[k]
+            for k in (
+                "e",
+                "i",
+                "mode",
+                "n",
+                "success",
+                "start",
+                "seed",
+                "cut",
+                "version",
+            )
+        },
+        "closed": d["rows"][-1]["closed"],
+        "placed": d["rows"][-1]["placed"],
+        "ever_closed": any(x["closed"] for x in d["rows"]),
+        "ever_placed": any(x["placed"] for x in d["rows"]),
+        "edited": sum(x["idx"] >= 8 for x in d["blocks"]),
+        "blocks": len(d["blocks"]),
+        "calls": len(d["decisions"]),
+        "put_steps": sum(x["cmd"] == "PUT" for x in d["rows"]),
+    }
+
+
+def episode(a, task, i, e, mode, seed, proc):
+    train = mode == "train"
+    assert train == (proc is not None) and (
+        i in (task.train_init_ids if train else TEST)
+    )
+    policy = a
+    rows = []
+    blocks = []
+    decisions = []
+    frames = {}
+    raw = []
+    cut = None
+    if train:
+        proc.on_episode_start()
+    with closing(u.Factory(task, "train" if train else "test")()) as env:
+        obs = env.reset(init_id=i)
+        sense = base.Sensors(env)
+        start = base.fingerprint(env, obs)
+        origin = sense.read(obs)
+        if train:
+            frames[0] = frame(obs)
+        for t in range(0, 250, 5):
+            if (D / "STOP").exists():
+                raise RuntimeError("已暂停")
+            if train and cut is None and t in (100, 150):
+                ans = ask(e, t, obs, frames)
+                decisions.append(ans)
+                if ans["choice"] == "PUT":
+                    cut = t
+            cmd = "PUT" if cut is not None and cut <= t < cut + 50 else "MAIN"
+            key = jax.random.fold_in(base.initial_key(seed, i), t)
+            plan, policy, info = policy.replace(rng=key).sample_actions(
+                {**obs, "prompt": MENU[cmd], "rsi_task_id": 0},
+                only_base_actions=mode == "vla",
+            )
+            idx = info.get("selected", 0)
+            scores = info.get("scores", [])
+            if mode != "vla":
+                assert (
+                    len(scores) == 16
+                    and int(np.argmax(scores)) == idx
+                    and np.isfinite(scores).all()
+                )
+            blocks.append(dict(t=t, idx=idx, scores=scores, key=key.tolist(), cmd=cmd))
+            for action in np.asarray(plan)[:5]:
+                act = np.clip(action, -1, 1).astype(np.float32)
+                assert act.shape == (7,) and np.isfinite(act).all()
+                if train:
+                    raw.append(
+                        {
+                            k: np.array(obs[k], copy=True)
+                            for k in ("state", "image", "wrist_image")
+                        }
+                    )
+                prev = obs
+                obs, r, done, timeout = env.step(act)
+                n = len(rows) + 1
+                sensors = sense.read(obs)
+                assert bool(done) == bool(
+                    sensors["closed"] and sensors["placed"]
+                ) and bool(timeout) == (n == 250 and not done)
+                assert float(r) == float(done), (n, r, done)
+                rows.append(
+                    dict(
+                        step=n,
+                        action=act.tolist(),
+                        reward=float(r),
+                        cmd=cmd,
+                        terminal=bool(done or timeout),
+                        state=base.fingerprint(env, obs),
+                        **sensors,
+                    )
+                )
+                if train:
+                    proc.insert_transition(
+                        dict(
+                            observations={
+                                **prev,
+                                "rsi_task_id": 0,
+                                "prompt": MENU["MAIN"],
+                            },
+                            actions=act,
+                            rewards=float(r),
+                            dones=bool(done or timeout),
+                            masks=float(not (done or timeout)),
+                            is_hil=False,
+                        )
+                    )
+                    if n % 5 == 0 or 96 <= n <= 100 or 146 <= n <= 150 or done:
+                        frames[n] = frame(obs)
+                if done or timeout:
+                    break
+            if done or timeout:
+                break
+    assert done or timeout
+    d = dict(
+        e=e,
+        i=i,
+        seed=seed,
+        mode=mode,
+        start=start,
+        origin=origin,
+        version=int(a.actor_train_state.step),
+        n=n,
+        success=bool(done),
+        cut=cut,
+        decisions=decisions,
+        rows=rows,
+        blocks=blocks,
+        main=MENU["MAIN"],
+    )
+    if train:
+        proc.on_episode_done(d["success"])
+        path = D / f"train-{e:02d}.json"
+        write(path, d)
+        source = sha(path)
+        send(
+            f"r{e:02d}",
+            {e: dict(n=n, source=source)},
+            {f"{e}-{j}.jpg": b for j, b in frames.items() if j % 5 == 0 or j == n},
+        )
+        print("已采集", metrics(d), time.time(), flush=True)
+    else:
+        assert cut is None and not decisions and all(v["cmd"] == "MAIN" for v in rows)
+    return d, raw
+
+
+def run(a, proc, task, f, protocol):
+    print("开始撤教师初评", flush=True)
+    a = a.cache_infer_params()
+    before = teacher_off(a, task, "before")
+    write(D / "before.json", before)
+    state = dict(
+        updates=0,
+        completed_episodes=0,
+        warmup_steps=0,
+        eligible_steps=0,
+        update_remainder=0,
+        online_successes=0,
+    )
+    data = []
+    train = []
+    learner = None
+    for e, i in enumerate(CASES, 1):
+        assert not (D / "STOP").exists()
+        d, raw = episode(a, task, i, e, "train", 621 + e, proc)
+        data.append((d, raw))
+        train.append(metrics(d))
+        count = settle_v4_episode(
+            state, dict(complete=True, steps=d["n"], success=d["success"]), 10, 40
+        )
+        if not count:
+            continue
+        if learner is None:
+            waitfile(D / "optimize.py")
+            from optimize import Learner
+
+            learner = Learner(a, proc, protocol)
+        for x, obs in data:
+            e0 = x["e"]
+            response = D / f"answer-r{e0:02d}.json"
+            waitfile(response)
+            learner.add(x, obs, read(response))
+        data.clear()
+        del raw, obs
+        a = learner.fit(a, count, e)
+        state["updates"] += count
+        assert state["updates"] == int(a.actor_train_state.step)
+        if e >= 12 and learner.sufficient():
+            break
+    assert learner.sufficient()
+    learner.export(a)
+    after = teacher_off(a, task, "after")
+    assert [(x["i"], x["start"], x["mode"]) for x in before] == [
+        (x["i"], x["start"], x["mode"]) for x in after
+    ]
+    learner.finish(a, train, state, before, after)
