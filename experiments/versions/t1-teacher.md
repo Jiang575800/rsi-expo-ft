@@ -2,7 +2,7 @@
 
 [B2](../B_language_relabel/B2_online_pipeline/README.md) · 全链路联调
 
-任务 1 · 关屉后把黑碗放到柜顶 · 流程联调 · [`t1-teacher-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-teacher-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-teacher-v1.zip) · [全部实验](README.md)
+任务 1 · 关屉后把黑碗放到柜顶 · 流程联调 · [B2-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/B2-v1.0) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 12
 
@@ -30,7 +30,7 @@
 
 ## 版本与依赖
 
-基于 [V4 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)。清单校验 191 份文件，导出时重建 87 项基础配置包 `config.zip`。具体范围以标签内的 [snapshot.json](https://github.com/Jiang575800/rsi-expo-ft/blob/t1-teacher-v1/experiments/snapshot.json) 为准。
+基于 [V4](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)。现在由对应研究版本提供源码和配置。
 
 本版保留单卡动态引导、三卡准备脚本和早期标注工具中用于构建教师对照的代码。部署入口在 `six_gpu/demo/bundle/`。
 
@@ -38,11 +38,13 @@
 
 ## 离线核验
 
-先下载本页的源码 ZIP 并解压，再从解压后的仓库根目录运行。合集分支的同名命令会校验全部实验。建议使用 Python 3.12。第一条检查文件和配置，第二条可选，只导出到仓库外尚不存在的目录。
+下载 [B2-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/B2-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 12 的完整 B2 实验。
+
+使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py
-python3 -B experiments/snapshot.py --export ../t1-teacher-v1-export
+python3 -B experiments/snapshot.py --experiment B2
+python3 -B experiments/snapshot.py --experiment B2 --export ../B2-v1.0-export
 ```
 
-上述命令不会启动训练。若源码含 `__RSI_…__` 占位符，按[站点模板](https://github.com/Jiang575800/rsi-expo-ft/blob/t1-teacher-v1/experiments/site.example.json)在仓库外填写标识，导出时追加 `--settings ../site.local.json`。请勿在配置中写入密钥。
+命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

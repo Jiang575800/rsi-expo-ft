@@ -33,11 +33,11 @@
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [08](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-agent-v1) | 三阶段智能体与离线微调 | [`agents.py`](train/08_离线试跑/agents.py)　[`live.py`](train/08_离线试跑/live.py)　[`label.py`](train/08_离线试跑/label.py)　[`learn.py`](train/08_离线试跑/learn.py) |
-| [09](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-online-v1) | 单卡三阶段在线强化学习 | [`run1.py`](train/09_在线试跑/run1.py)　[`cycle.py`](train/09_在线试跑/cycle.py)　[`optimize.py`](train/09_在线试跑/optimize.py)　[`rules.py`](train/09_在线试跑/rules.py) |
-| [12](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-teacher-v1) | 联合训练与撤教师联调 | [`run1.py`](train/12_动态联调/bundle/run1.py)　[`cycle.py`](train/12_动态联调/bundle/cycle.py)　[`optimize.py`](train/12_动态联调/bundle/optimize.py)　[`verify.py`](train/12_动态联调/verify.py) |
-| [14](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-baseline-v1) | 种子 621 同机初评 | [`proof.py`](evaluation/14_同机初评/bundle/proof.py)　[`run1.py`](evaluation/14_同机初评/bundle/run1.py)　[`cycle.py`](evaluation/14_同机初评/bundle/cycle.py) |
-| [15](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-swap-v1) | 只读组件交叉诊断 | [`swap_proof.py`](analysis/15_交叉诊断/bundle/swap_proof.py)　[`swap_restore.py`](analysis/15_交叉诊断/bundle/swap_restore.py)　[`cycle.py`](analysis/15_交叉诊断/bundle/cycle.py) |
+| [08](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-agent.md) | 三阶段智能体与离线微调 | [`agents.py`](train/08_离线试跑/agents.py)　[`live.py`](train/08_离线试跑/live.py)　[`label.py`](train/08_离线试跑/label.py)　[`learn.py`](train/08_离线试跑/learn.py) |
+| [09](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-online.md) | 单卡三阶段在线强化学习 | [`run1.py`](train/09_在线试跑/run1.py)　[`cycle.py`](train/09_在线试跑/cycle.py)　[`optimize.py`](train/09_在线试跑/optimize.py)　[`rules.py`](train/09_在线试跑/rules.py) |
+| [12](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-teacher.md) | 联合训练与撤教师联调 | [`run1.py`](train/12_动态联调/bundle/run1.py)　[`cycle.py`](train/12_动态联调/bundle/cycle.py)　[`optimize.py`](train/12_动态联调/bundle/optimize.py)　[`verify.py`](train/12_动态联调/verify.py) |
+| [14](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-baseline.md) | 种子 621 同机初评 | [`proof.py`](evaluation/14_同机初评/bundle/proof.py)　[`run1.py`](evaluation/14_同机初评/bundle/run1.py)　[`cycle.py`](evaluation/14_同机初评/bundle/cycle.py) |
+| [15](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-swap.md) | 只读组件交叉诊断 | [`swap_proof.py`](analysis/15_交叉诊断/bundle/swap_proof.py)　[`swap_restore.py`](analysis/15_交叉诊断/bundle/swap_restore.py)　[`cycle.py`](analysis/15_交叉诊断/bundle/cycle.py) |
 
 ## 在仓库根目录核对和导出
 

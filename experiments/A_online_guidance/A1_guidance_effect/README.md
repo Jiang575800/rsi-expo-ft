@@ -31,9 +31,9 @@ LIBERO-90 任务 1 要求顶层抽屉关闭、黑碗在柜顶，两项同时满�
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [01](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-review-v1) | 停滞现场复判 | [`pair_audit.py`](analysis/01_复核/pair_audit.py)　[`复用审计.py`](analysis/01_停滞现场/复用审计.py)　[`panel.py`](analysis/01_复核/panel.py)　[`复判复算.py`](analysis/01_复判/复判复算.py) |
-| [03](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-timing-v1) | 关屉后的介入时机 | [`timing_run.py`](evaluation/03_时机筛查/timing_run.py)　[`timing_branch.py`](evaluation/03_时机筛查/timing_branch.py)　[`timing_prefix.py`](evaluation/03_时机筛查/timing_prefix.py)　[`timing_report.py`](evaluation/03_时机筛查/timing_report.py) |
-| [04](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-stage-v1) | 阶段切换的跨任务检验 | [`stage_run.py`](evaluation/04_跨任务复验/stage_run.py)　[`stage_model.py`](evaluation/04_跨任务复验/stage_model.py)　[`stage_worker.py`](evaluation/04_跨任务复验/stage_worker.py)　[`stage_report.py`](evaluation/04_跨任务复验/stage_report.py) |
+| [01](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-review.md) | 停滞现场复判 | [`pair_audit.py`](analysis/01_复核/pair_audit.py)　[`复用审计.py`](analysis/01_停滞现场/复用审计.py)　[`panel.py`](analysis/01_复核/panel.py)　[`复判复算.py`](analysis/01_复判/复判复算.py) |
+| [03](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-timing.md) | 关屉后的介入时机 | [`timing_run.py`](evaluation/03_时机筛查/timing_run.py)　[`timing_branch.py`](evaluation/03_时机筛查/timing_branch.py)　[`timing_prefix.py`](evaluation/03_时机筛查/timing_prefix.py)　[`timing_report.py`](evaluation/03_时机筛查/timing_report.py) |
+| [04](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-stage.md) | 阶段切换的跨任务检验 | [`stage_run.py`](evaluation/04_跨任务复验/stage_run.py)　[`stage_model.py`](evaluation/04_跨任务复验/stage_model.py)　[`stage_worker.py`](evaluation/04_跨任务复验/stage_worker.py)　[`stage_report.py`](evaluation/04_跨任务复验/stage_report.py) |
 
 ## 在仓库根目录核对和导出
 

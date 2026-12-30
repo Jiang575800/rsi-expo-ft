@@ -38,8 +38,8 @@ A1 用仿真器确认顶层抽屉已经关稳。真实执行时，相机里的�
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [02](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-guide-v1) | 单卡稀疏语言引导 | [`drive_run.py`](evaluation/02_稀疏引导/drive_run.py)　[`sparse.py`](evaluation/02_稀疏引导/sparse.py)　[`rsi_single.py`](evaluation/02_稀疏引导/rsi_single.py)　[`analysis_run.py`](evaluation/02_稀疏引导/analysis_run.py) |
-| [07](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-drawer-v1) | 逐次视觉判断关屉 | [`schedule.py`](evaluation/07_视觉判断/schedule.py)　[`teacher.py`](evaluation/07_视觉判断/teacher.py)　[`branches.py`](evaluation/07_视觉判断/branches.py)　[`score.py`](evaluation/07_视觉判断/score.py) |
+| [02](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-guide.md) | 单卡稀疏语言引导 | [`drive_run.py`](evaluation/02_稀疏引导/drive_run.py)　[`sparse.py`](evaluation/02_稀疏引导/sparse.py)　[`rsi_single.py`](evaluation/02_稀疏引导/rsi_single.py)　[`analysis_run.py`](evaluation/02_稀疏引导/analysis_run.py) |
+| [07](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-drawer.md) | 逐次视觉判断关屉 | [`schedule.py`](evaluation/07_视觉判断/schedule.py)　[`teacher.py`](evaluation/07_视觉判断/teacher.py)　[`branches.py`](evaluation/07_视觉判断/branches.py)　[`score.py`](evaluation/07_视觉判断/score.py) |
 
 ## 在仓库根目录核对和导出
 

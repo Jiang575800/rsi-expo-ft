@@ -40,9 +40,9 @@
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [16](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-audit-v1) | 历史配置与回放审计 | [`复算双关.py`](analysis/16_历史审计/复算双关.py)　[`重建抽样.py`](analysis/16_历史审计/重建抽样.py)　[`复演成功轨迹.py`](analysis/16_历史审计/复演成功轨迹.py)　[`固定回放对照.py`](analysis/16_历史审计/固定回放对照.py) |
-| [17](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-bc-v1) | 固定回放的四组离线行为克隆 | [`run_queue.py`](train/17_四组离线BC/run_queue.py)　[`protocol.py`](train/17_四组离线BC/protocol.py)　[`offline_bc.py`](train/17_四组离线BC/offline_bc.py)　[`复核.py`](analysis/17_四组复核/复核.py) |
-| [21](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-pool-v1) | 固定回放池的采样分布对照 | [`controller.py`](train/21_固定池/controller.py)　[`plan.py`](train/21_固定池/plan.py)　[`fixed_bc.py`](train/21_固定池/fixed_bc.py)　[`masked_bc.py`](train/21_固定池/masked_bc.py) |
+| [16](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-audit.md) | 历史配置与回放审计 | [`复算双关.py`](analysis/16_历史审计/复算双关.py)　[`重建抽样.py`](analysis/16_历史审计/重建抽样.py)　[`复演成功轨迹.py`](analysis/16_历史审计/复演成功轨迹.py)　[`固定回放对照.py`](analysis/16_历史审计/固定回放对照.py) |
+| [17](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-bc.md) | 固定回放的四组离线行为克隆 | [`run_queue.py`](train/17_四组离线BC/run_queue.py)　[`protocol.py`](train/17_四组离线BC/protocol.py)　[`offline_bc.py`](train/17_四组离线BC/offline_bc.py)　[`复核.py`](analysis/17_四组复核/复核.py) |
+| [21](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-pool.md) | 固定回放池的采样分布对照 | [`controller.py`](train/21_固定池/controller.py)　[`plan.py`](train/21_固定池/plan.py)　[`fixed_bc.py`](train/21_固定池/fixed_bc.py)　[`masked_bc.py`](train/21_固定池/masked_bc.py) |
 
 ## 在仓库根目录核对和导出
 

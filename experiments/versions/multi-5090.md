@@ -2,7 +2,7 @@
 
 [工具](../tools/README.md) · 调度工具
 
-多任务 · 训练调度 · 调度 · [`multi-5090-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/multi-5090-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/multi-5090-v1.zip) · [全部实验](README.md)
+多任务 · 训练调度 · 调度 · 随主分支提供 · [全部实验](README.md)
 
 [通用调度](README.md) · 原编号 30
 
@@ -32,17 +32,19 @@
 
 ## 版本与依赖
 
-基于 [V4 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)。清单校验 8 份文件。具体范围以标签内的 [snapshot.json](https://github.com/Jiang575800/rsi-expo-ft/blob/multi-5090-v1/experiments/snapshot.json) 为准。
+在主分支保留原始脚本，未独立发布。
 
 请另备任务资产、示范、权重和前序队列回执。公开版本不含权重、私有数据、密钥或完整作业回执。启动历史脚本前须核对路径、资源和原排期。
 
 ## 离线核验
 
-先下载本页的源码 ZIP 并解压，再从解压后的仓库根目录运行。合集分支的同名命令会校验全部实验。建议使用 Python 3.12。第一条检查文件和配置，第二条可选，只导出到仓库外尚不存在的目录。
+从主分支根目录检查并导出合集。该项只用于查阅原始代码。
+
+使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
 python3 -B experiments/snapshot.py
-python3 -B experiments/snapshot.py --export ../multi-5090-v1-export
+python3 -B experiments/snapshot.py --export ../rsi-export
 ```
 
-上述命令不会启动训练。若源码含 `__RSI_…__` 占位符，按[站点模板](https://github.com/Jiang575800/rsi-expo-ft/blob/multi-5090-v1/experiments/site.example.json)在仓库外填写标识，导出时追加 `--settings ../site.local.json`。请勿在配置中写入密钥。
+命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

@@ -50,10 +50,10 @@ E180R 重载后的状态摘要与原进程不同，单列复测。28 在第 60 �
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [26](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-dual-v1) | 双卡旧对照（85 局停止） | [`train180.py`](train/26_双卡历史对照/train180.py)　[`queue180.py`](train/26_双卡历史对照/queue180.py)　[`accept180.py`](train/26_双卡历史对照/accept180.py) |
-| [27](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-triple-v1) | 三卡 C 组在线训练 180 局 | [`train180.py`](train/27_三卡训练/train180.py)　[`queue180.py`](train/27_三卡训练/queue180.py)　[`accept180.py`](train/27_三卡训练/accept180.py)　[`qentry117.py`](../../shared/runtime/rsi-task5-q72-1217/qentry117.py) |
-| [28](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-holdout-v1) | 独立动作种子的留出评估 | [`holdout.py`](evaluation/28_独立动作种子/holdout.py)　[`stage.py`](evaluation/28_独立动作种子/stage.py)　[`test_holdout.py`](evaluation/28_独立动作种子/test_holdout.py) |
-| [29](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-resume-v1) | 三卡 C 组续训至 300 局 | [`run300.py`](train/29_三卡续训/run300.py)　[`disk300.py`](train/29_三卡续训/disk300.py)　[`train300.py`](train/29_三卡续训/train300.py)　[`prepare300.py`](train/29_三卡续训/prepare300.py) |
+| [26](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-dual.md) | 双卡旧对照（85 局停止） | [`train180.py`](train/26_双卡历史对照/train180.py)　[`queue180.py`](train/26_双卡历史对照/queue180.py)　[`accept180.py`](train/26_双卡历史对照/accept180.py) |
+| [27](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-triple.md) | 三卡 C 组在线训练 180 局 | [`train180.py`](train/27_三卡训练/train180.py)　[`queue180.py`](train/27_三卡训练/queue180.py)　[`accept180.py`](train/27_三卡训练/accept180.py)　[`qentry117.py`](../../shared/runtime/rsi-task5-q72-1217/qentry117.py) |
+| [28](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-holdout.md) | 独立动作种子的留出评估 | [`holdout.py`](evaluation/28_独立动作种子/holdout.py)　[`stage.py`](evaluation/28_独立动作种子/stage.py)　[`test_holdout.py`](evaluation/28_独立动作种子/test_holdout.py) |
+| [29](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-resume.md) | 三卡 C 组续训至 300 局 | [`run300.py`](train/29_三卡续训/run300.py)　[`disk300.py`](train/29_三卡续训/disk300.py)　[`train300.py`](train/29_三卡续训/train300.py)　[`prepare300.py`](train/29_三卡续训/prepare300.py) |
 | 29 | 整理曲线 | [`整理曲线.py`](train/29_三卡续训/整理曲线.py) |
 | 29 | 学习曲线 | [`学习曲线.py`](train/29_三卡续训/学习曲线.py) |
 | 29 | 核对断点 | [`核对断点.py`](train/29_三卡续训/核对断点.py) |

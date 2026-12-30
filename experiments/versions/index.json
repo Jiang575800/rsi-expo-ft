@@ -5,46 +5,38 @@
     {
       "number": 1,
       "route": "guidance",
-      "tag": "t1-review-v1",
       "title": "停滞现场复判",
       "kind": "复判",
-      "commit": "05126b26886e2f52ad4e3068c8fea75aca778820",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "c7077d63979648b41048ccebf5cf771971d10786bdbdb573d71b245034fb76cf",
       "entrypoints": [
         "experiments/history/在线引导复核-20261220/pair_audit.py",
         "experiments/history/停滞现场复判-20261220/复用审计.py",
         "experiments/history/在线引导复核-20261220/panel.py",
         "experiments/history/在线引导复判-20261221/复判复算.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t1-review.md",
+      "version": "A1"
     },
     {
       "number": 2,
       "route": "guidance",
-      "tag": "t1-guide-v1",
       "title": "单卡稀疏语言引导",
       "kind": "采集",
-      "commit": "36b9fc204aa1b531474134cdb0700ecf4c4db38c",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "5c96a1b01f63a833feaa09a6add06053391ee1d35a555f9edd5ae9c3bf2c897b",
       "entrypoints": [
         "experiments/history/在线引导单卡-20261221/drive_run.py",
         "experiments/history/在线引导单卡-20261221/sparse.py",
         "experiments/history/在线引导单卡-20261221/rsi_single.py",
         "experiments/history/在线引导单卡-20261221/analysis_run.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t1-guide.md",
+      "version": "A2"
     },
     {
       "number": 3,
       "route": "guidance",
-      "tag": "t1-timing-v1",
       "title": "关屉后的介入时机",
       "kind": "对照",
-      "commit": "0f70fc232fb6c548f19a0725b820bab3deec9134",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "7908d10e8e9a6ecdc5df52e18962f4f81e6137381cf9fe81ad133abec40f9c66",
       "entrypoints": [
         "experiments/history/在线引导单卡-20261221/timing_run.py",
         "experiments/history/在线引导单卡-20261221/timing_branch.py",
@@ -52,18 +44,16 @@
         "experiments/history/在线引导单卡-20261221/timing_report.py"
       ],
       "reuses": [
-        "t1-guide-v1"
-      ]
+        2
+      ],
+      "document": "t1-timing.md",
+      "version": "A1"
     },
     {
       "number": 4,
       "route": "guidance",
-      "tag": "t1-stage-v1",
       "title": "阶段切换的跨任务检验",
       "kind": "跨任务",
-      "commit": "d99f83f1379c0c2135d80450652fa56b2bd58d00",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "1d499ca3ebd6b3d829b303dfacc29334c01d25f8d130402ca3476fe711f90236",
       "entrypoints": [
         "experiments/history/在线引导单卡-20261221/stage_run.py",
         "experiments/history/在线引导单卡-20261221/stage_model.py",
@@ -71,34 +61,30 @@
         "experiments/history/在线引导单卡-20261221/stage_report.py"
       ],
       "reuses": [
-        "t1-guide-v1"
-      ]
+        2
+      ],
+      "document": "t1-stage.md",
+      "version": "A1"
     },
     {
       "number": 5,
       "route": "relabel",
-      "tag": "t1-hindsight-v1",
       "title": "事后语言重标注先导",
       "kind": "微调",
-      "commit": "793e0c1e9030522419a95f6313ccb2884ef3d984",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "9db67c0a050dd8d64c0a7f75f09661b0bc4b725e64cf85a765e336d7009199de",
       "entrypoints": [
         "experiments/history/任务1事后重标注-20261224/pilot.py",
         "experiments/history/任务1事后重标注-20261224/audit.py",
         "experiments/history/任务1事后重标注-20261224/compare.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t1-hindsight.md",
+      "version": "B1"
     },
     {
       "number": 6,
       "route": "relabel",
-      "tag": "t1-scale-v1",
       "title": "事后重标注扩样",
       "kind": "扩样",
-      "commit": "06c925bfd0daae027ab391294245c97e87f3861c",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "cfadfe02d918e75aba0befb8e2836d7de9833a01d20e54364466ee79a8953471",
       "entrypoints": [
         "experiments/history/任务1事后重标注-20261224/relabel1227/scale.py",
         "experiments/history/任务1事后重标注-20261224/relabel1227/protocol.py",
@@ -106,18 +92,16 @@
         "experiments/history/任务1事后重标注-20261224/relabel1227/report.py"
       ],
       "reuses": [
-        "t1-hindsight-v1"
-      ]
+        5
+      ],
+      "document": "t1-scale.md",
+      "version": "B1"
     },
     {
       "number": 7,
       "route": "guidance",
-      "tag": "t1-drawer-v1",
       "title": "逐次视觉判断关屉",
       "kind": "采集",
-      "commit": "b3adf567031ed6db9a9e56a49698611ebdcd72a9",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "60dcc7483b0533880607b629f980d645c39c4b72c21325ab0ff33fde1c253f7c",
       "entrypoints": [
         "experiments/history/任务1逐次关屉-20261226/schedule.py",
         "experiments/history/任务1逐次关屉-20261226/teacher.py",
@@ -125,18 +109,16 @@
         "experiments/history/任务1逐次关屉-20261226/score.py"
       ],
       "reuses": [
-        "t1-stage-v1"
-      ]
+        4
+      ],
+      "document": "t1-drawer.md",
+      "version": "A2"
     },
     {
       "number": 8,
       "route": "relabel",
-      "tag": "t1-agent-v1",
       "title": "三阶段智能体与离线微调",
       "kind": "微调",
-      "commit": "436fa59f0063cef6e2994eba5b906e3b82b59a34",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "b6b891f25cdbeb3e030ac2290b130ae73853fbbf6a1b90565fef0b28fa2bb68c",
       "entrypoints": [
         "experiments/history/任务1三阶段Agent-20261228/agents.py",
         "experiments/history/任务1三阶段Agent-20261228/live.py",
@@ -144,19 +126,17 @@
         "experiments/history/任务1三阶段Agent-20261228/learn.py"
       ],
       "reuses": [
-        "t1-hindsight-v1",
-        "t1-drawer-v1"
-      ]
+        5,
+        7
+      ],
+      "document": "t1-agent.md",
+      "version": "B2"
     },
     {
       "number": 9,
       "route": "relabel",
-      "tag": "t1-online-v1",
       "title": "单卡三阶段在线强化学习",
       "kind": "在线训练",
-      "commit": "a1025531b268d68329ce96687af4eabb5bfd1f30",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "be2e67292bfa1c7526b6cc89d156f455d09de2eb5d4c074c3a06717ec4962990",
       "entrypoints": [
         "experiments/history/任务1在线RL三阶段Agent-20261229/run1.py",
         "experiments/history/任务1在线RL三阶段Agent-20261229/cycle.py",
@@ -164,188 +144,166 @@
         "experiments/history/任务1在线RL三阶段Agent-20261229/rules.py"
       ],
       "reuses": [
-        "t1-agent-v1"
-      ]
+        8
+      ],
+      "document": "t1-online.md",
+      "version": "B2"
     },
     {
       "number": 12,
       "route": "relabel",
-      "tag": "t1-teacher-v1",
-      "title": "动态教师与事后重标开关对照",
+      "title": "动态教师与事后重标注联调",
       "kind": "训练对照",
-      "commit": "185f24b0ee814e63070be93f58af7126586e0e45",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "0e18453f8080a85013aaf79f00c228bc6e929809bb39019f458def46e868d721",
       "entrypoints": [
         "experiments/six_gpu/demo/bundle/run1.py",
         "experiments/six_gpu/demo/bundle/cycle.py",
         "experiments/six_gpu/demo/bundle/optimize.py",
         "experiments/six_gpu/demo/verify.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t1-teacher.md",
+      "version": "B2"
     },
     {
       "number": 13,
       "route": "base",
-      "tag": "t1-q-v1",
       "title": "成功轨迹的 Q 引导动作重标",
       "kind": "离线微调",
-      "commit": "2f67636cd8ed7b44e6325e280de039425c7dd082",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "68ada6088faa076d3546e5247254de0693ca8431da10da91f7a35b2cd667b23d",
       "entrypoints": [
         "experiments/six_gpu/qstudy/bundle/engine.py",
         "experiments/six_gpu/qstudy/bundle/study.py",
         "experiments/six_gpu/qstudy/bundle/run1.py"
       ],
       "reuses": [
-        "t1-teacher-v1"
-      ]
+        12
+      ],
+      "document": "t1-q.md",
+      "version": "C3"
     },
     {
       "number": 14,
       "route": "relabel",
-      "tag": "t1-baseline-v1",
       "title": "种子 621 同机初评",
       "kind": "初评",
-      "commit": "7b01a1a5bf26d2d6800f71fd947eff99a1dabc53",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "89646384378235b4b4bfe251a31aa491919fbdf157103ecab360f90480db13bc",
       "entrypoints": [
         "experiments/six_gpu/same621/bundle/proof.py",
         "experiments/six_gpu/same621/bundle/run1.py",
         "experiments/six_gpu/same621/bundle/cycle.py"
       ],
       "reuses": [
-        "t1-q-v1"
-      ]
+        13
+      ],
+      "document": "t1-baseline.md",
+      "version": "B2"
     },
     {
       "number": 15,
       "route": "base",
-      "tag": "t1-swap-v1",
-      "title": "种子 622 的组件交叉评估",
+      "title": "种子 622 的组件交叉诊断",
       "kind": "交叉评估",
-      "commit": "6520368438d5b4a9406e0f78728b89a74d5cab77",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "cf4ee1217e1cb953d814db601d6fdbfc05c528cdae3335a17e83dcc5243a8836",
       "entrypoints": [
         "experiments/six_gpu/swap622/bundle/swap_proof.py",
         "experiments/six_gpu/swap622/bundle/swap_restore.py",
         "experiments/six_gpu/swap622/bundle/cycle.py"
       ],
       "reuses": [
-        "t1-baseline-v1"
-      ]
+        14
+      ],
+      "document": "t1-swap.md",
+      "version": "B2"
     },
     {
       "number": 16,
       "route": "base",
-      "tag": "t5-audit-v1",
       "title": "双关基线与冻结策略对照审计",
       "kind": "审计",
-      "commit": "0f5096ddb78d37a24538f70a66323f6057b0832e",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "4125654a2b35866b556a4142b93bf7bf13c4398fa0f1b494238c03163b2e6d33",
       "entrypoints": [
         "experiments/history/任务5双关审计-20261214/复算双关.py",
         "experiments/history/任务5双关审计-20261214/重建抽样.py",
         "experiments/history/任务5双关审计-20261214/复演成功轨迹.py",
         "experiments/history/任务5双关审计-20261214/固定回放对照.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-audit.md",
+      "version": "C1"
     },
     {
       "number": 17,
       "route": "base",
-      "tag": "t5-bc-v1",
       "title": "固定回放的四组离线行为克隆",
       "kind": "离线训练",
-      "commit": "40857647e5d6dfb16ee140dce07cdb3a5b38405e",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "4a200f5ae441b092b913d2d1e9b06a2b7296a0e1a51eefcdd25482b041719e7d",
       "entrypoints": [
         "experiments/runtime/rsi-task5-offline-bc-1214/run_queue.py",
         "experiments/runtime/rsi-task5-offline-bc-1214/protocol.py",
         "experiments/runtime/rsi-task5-offline-bc-1214/offline_bc.py",
         "experiments/history/任务5离线BC四组复核-20261214/复核.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-bc.md",
+      "version": "C1"
     },
     {
       "number": 18,
       "route": "base",
-      "tag": "t5-quality-v1",
       "title": "成功轨迹的分段动作质量",
       "kind": "分析",
-      "commit": "095684f40b029738c87ccca3e1f2aba271e7be95",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "2a13acbeb2d4230cefe20e3a6ff500aae6129d33a51f044262566589dcb1ccb3",
       "entrypoints": [
         "experiments/history/任务5成功局动作质量-20261214/分段复算.py",
         "experiments/history/任务5成功局动作质量-20261214/复演布丁位置.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-quality.md",
+      "version": "C2"
     },
     {
       "number": 19,
       "route": "base",
-      "tag": "t5-skip-v1",
       "title": "单块五步跳过复演",
       "kind": "开环复演",
-      "commit": "93fa0e29b740b8324bc948e4e3567429f7dfe46c",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "1030840477398ee335b3a37c3684cc9b4951b302e02b3f0a81fb7d385cb17de1",
       "entrypoints": [
         "experiments/history/任务5五步跳过复演-20261215/五步跳过复演.py",
         "experiments/history/任务5五步跳过复演-20261215/复算动作暴露.py",
         "experiments/history/任务5五步跳过复演-20261215/筛查优先级.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-skip.md",
+      "version": "C2"
     },
     {
       "number": 20,
       "route": "base",
-      "tag": "t5-branch-v1",
       "title": "同状态五步闭环分支",
       "kind": "闭环评估",
-      "commit": "23f0661f5ad058e437a627a9c51f1a6e79e8b52a",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "ddf744375159bc4b7827b70c28030573cf9303c3d1b7af6efe6106ce8bf1c135",
       "entrypoints": [
         "experiments/history/任务5同状态闭环分支-20261216/branch.py",
         "experiments/history/任务5同状态闭环分支-20261216/生成清单.py",
         "experiments/history/任务5同状态闭环分支-20261216/policy.py",
         "experiments/history/任务5同状态闭环分支-20261216/复核分支.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-branch.md",
+      "version": "C2"
     },
     {
       "number": 21,
       "route": "base",
-      "tag": "t5-pool-v1",
       "title": "固定回放池的采样分布对照",
       "kind": "采样对照",
-      "commit": "ccc365adbab5bea2709476141a403647ad8b9a71",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "8b9ddabbe5b2469acb8c187f7156cc61af78fb21af4643156da4fb1f556705ad",
       "entrypoints": [
         "experiments/history/任务5固定池-20261216/controller.py",
         "experiments/history/任务5固定池-20261216/plan.py",
         "experiments/history/任务5固定池-20261216/fixed_bc.py",
         "experiments/history/任务5固定池-20261216/masked_bc.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-pool.md",
+      "version": "C1"
     },
     {
       "number": 22,
       "route": "base",
-      "tag": "t5-q-v1",
       "title": "冻结 Q 评分与监督筛选",
       "kind": "筛选对照",
-      "commit": "96438eb467cad8fc2abeabb1300ba346901d072f",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "e7aab76604daa1e5723d7b7f93e9b7972b6eebd3bd1ec374a3cc34112ba17c33",
       "entrypoints": [
         "experiments/history/任务5Q筛选-20261217/q72.py",
         "experiments/history/任务5Q筛选-20261217/qscore.py",
@@ -353,18 +311,16 @@
         "experiments/history/任务5Q筛选-20261217/qtrain.py"
       ],
       "reuses": [
-        "t5-pool-v1"
-      ]
+        21
+      ],
+      "document": "t5-q.md",
+      "version": "C3"
     },
     {
       "number": 23,
       "route": "base",
-      "tag": "t5-force-v1",
       "title": "FORCE 候选动作重标",
       "kind": "动作重标",
-      "commit": "32d9e48c217da1def66996447d5618f5909080a4",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "d53b4efafab513a12a01873c01646fc0116e9d90cca5eb0c4e2fccf837569ab8",
       "entrypoints": [
         "experiments/history/任务5FORCE-20261218/ftrain.py",
         "experiments/history/任务5FORCE-20261218/fcandidate.py",
@@ -372,102 +328,90 @@
         "experiments/history/任务5FORCE-20261218/fbranch.py"
       ],
       "reuses": [
-        "t5-q-v1"
-      ]
+        22
+      ],
+      "document": "t5-force.md",
+      "version": "C3"
     },
     {
       "number": 24,
       "route": "base",
-      "tag": "t5-general-v1",
       "title": "EXPO 基座的长短目标对照",
       "kind": "泛化评估",
-      "commit": "e74e53cbe540a45cc6e5af55fb948567537819e0",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "4a0e068cbeb32b34fb35afe563ddd4fd4124cb9f46c755d69d8c04c2188353c8",
       "entrypoints": [
         "experiments/history/EXPO基座泛化-20261226/queue5.py",
         "experiments/history/EXPO基座泛化-20261226/prepare5.py",
         "experiments/history/EXPO基座泛化-20261226/learner_patch.py",
         "experiments/history/EXPO基座泛化-20261226/audit5.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-general.md",
+      "version": null
     },
     {
       "number": 25,
       "route": "base",
-      "tag": "t5-distill-v1",
       "title": "动作重标与 Q 软蒸馏复核",
       "kind": "复核",
-      "commit": "0870ff76f3530211f93eaf278bbe5864e21d6ff2",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "5de0f57d804e5b78ff75fd57d6530b3b7da3738b17db213ff1a9868c105dcec8",
       "entrypoints": [
         "experiments/history/任务5动作重标与Q软蒸馏-20261229/relabel_check.py",
         "experiments/history/任务5动作重标与Q软蒸馏-20261229/test_relabel.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-distill.md",
+      "version": "C3"
     },
     {
       "number": 26,
       "route": "base",
-      "tag": "t5-dual-v1",
       "title": "双卡在线强化学习旧版",
       "kind": "在线训练",
-      "commit": "4fe20b8cf096162b292db31fe9b518ce37c7e39e",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "7bf5c0aa5e0a33f8998574b4a45fd8e364f22260a4670adbf80de5be7783e062",
       "entrypoints": [
         "experiments/history/任务5在线RL180局-20261229/train180.py",
         "experiments/history/任务5在线RL180局-20261229/queue180.py",
         "experiments/history/任务5在线RL180局-20261229/accept180.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-dual.md",
+      "version": "C5"
     },
     {
       "number": 27,
       "route": "base",
-      "tag": "t5-triple-v1",
       "title": "三卡 C 组在线训练 180 局",
       "kind": "在线训练",
-      "commit": "4b5135d83176163d7e39714bd0c8d0133b4817bb",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "c53f02f959bc3d0c5a405230068c6d1a9a008c0fa755d09287ff560c1743e4b1",
       "entrypoints": [
         "experiments/six_gpu/expo/three/train180.py",
         "experiments/six_gpu/expo/three/queue180.py",
         "experiments/six_gpu/expo/three/accept180.py",
         "experiments/runtime/rsi-task5-q72-1217/qentry117.py"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "t5-triple.md",
+      "version": "C5"
     },
     {
       "number": 28,
       "route": "base",
-      "tag": "t5-holdout-v1",
       "title": "独立动作种子的留出评估",
       "kind": "留出评估",
-      "commit": "8439de811ed3389cc60dcfd7b44c10426e149cbe",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "e6e10ac101b4e660de3ce95cb6129be1606733ee34923d4f7871f39d9c5bf4ce",
       "entrypoints": [
         "experiments/six_gpu/expo/holdout/holdout.py",
         "experiments/six_gpu/expo/holdout/stage.py",
         "experiments/six_gpu/expo/holdout/test_holdout.py"
       ],
       "reuses": [
-        "t5-dual-v1",
-        "t5-triple-v1"
-      ]
+        26,
+        27
+      ],
+      "document": "t5-holdout.md",
+      "version": "C5"
     },
     {
       "number": 29,
       "route": "base",
-      "tag": "t5-resume-v1",
       "title": "三卡 C 组续训至 300 局",
       "kind": "续训",
-      "commit": "f69677ef9dd1d232f9c33bb76348ea1c1c8d70e1",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "3c2eff936d9cff5185f1da9b014a4a37dbb781c0f594e6bc271be99f80316a8f",
       "entrypoints": [
         "experiments/history/任务5三卡续训300局-20261230/run300.py",
         "experiments/history/任务5三卡续训300局-20261230/disk300.py",
@@ -475,25 +419,25 @@
         "experiments/history/任务5三卡续训300局-20261230/prepare300.py"
       ],
       "reuses": [
-        "t5-triple-v1"
-      ]
+        27
+      ],
+      "document": "t5-resume.md",
+      "version": "C5"
     },
     {
       "number": 30,
       "route": "support",
-      "tag": "multi-5090-v1",
       "title": "五张 RTX 5090 的三任务接续",
       "kind": "调度",
-      "commit": "61c90d3e1da4a695a49dcfa2fe9ab852bee9be27",
-      "parent": "f868e44d83d72338eaf7284c3b7171a10730455f",
-      "manifest_sha256": "50e9085c2aca77ca931f93efe6a58e5ed7db82776ac01ead0b45f25c80da6b3e",
       "entrypoints": [
         "experiments/history/5090三任务接续/queue.py",
         "experiments/history/5090三任务接续/prepare.py",
         "experiments/history/5090三任务接续/configs/libero90_task5.json",
         "experiments/history/5090三任务接续/menus/libero90_task5.json"
       ],
-      "reuses": []
+      "reuses": [],
+      "document": "multi-5090.md",
+      "version": null
     }
   ]
 }

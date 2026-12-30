@@ -29,8 +29,8 @@
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [05](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-hindsight-v1) | 事后语言重标注先导 | [`pilot.py`](train/语言重标注/pilot.py)　[`audit.py`](train/语言重标注/audit.py)　[`compare.py`](train/语言重标注/compare.py) |
-| [06](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-scale-v1) | 事后重标注扩样 | [`scale.py`](train/语言重标注/relabel1227/scale.py)　[`protocol.py`](train/语言重标注/relabel1227/protocol.py)　[`harvest.py`](train/语言重标注/relabel1227/harvest.py)　[`report.py`](train/语言重标注/relabel1227/report.py) |
+| [05](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-hindsight.md) | 事后语言重标注先导 | [`pilot.py`](train/语言重标注/pilot.py)　[`audit.py`](train/语言重标注/audit.py)　[`compare.py`](train/语言重标注/compare.py) |
+| [06](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-scale.md) | 事后重标注扩样 | [`scale.py`](train/语言重标注/relabel1227/scale.py)　[`protocol.py`](train/语言重标注/relabel1227/protocol.py)　[`harvest.py`](train/语言重标注/relabel1227/harvest.py)　[`report.py`](train/语言重标注/relabel1227/report.py) |
 
 ## 在仓库根目录核对和导出
 

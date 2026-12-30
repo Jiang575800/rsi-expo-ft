@@ -36,9 +36,9 @@ C1 发现，模仿在线成功轨迹后，机器人反而更难完成布丁入�
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [18](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-quality-v1) | 成功轨迹的分段动作质量 | [`分段复算.py`](analysis/18_动作分段/分段复算.py)　[`复演布丁位置.py`](analysis/18_动作分段/复演布丁位置.py) |
-| [19](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-skip-v1) | 单块五步跳过复演 | [`五步跳过复演.py`](evaluation/19_开环复演/五步跳过复演.py)　[`复算动作暴露.py`](evaluation/19_开环复演/复算动作暴露.py)　[`筛查优先级.py`](evaluation/19_开环复演/筛查优先级.py) |
-| [20](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-branch-v1) | 同状态五步闭环分支 | [`branch.py`](evaluation/20_闭环分支/branch.py)　[`生成清单.py`](evaluation/20_闭环分支/生成清单.py)　[`policy.py`](evaluation/20_闭环分支/policy.py)　[`复核分支.py`](evaluation/20_闭环分支/复核分支.py) |
+| [18](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-quality.md) | 成功轨迹的分段动作质量 | [`分段复算.py`](analysis/18_动作分段/分段复算.py)　[`复演布丁位置.py`](analysis/18_动作分段/复演布丁位置.py) |
+| [19](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-skip.md) | 单块五步跳过复演 | [`五步跳过复演.py`](evaluation/19_开环复演/五步跳过复演.py)　[`复算动作暴露.py`](evaluation/19_开环复演/复算动作暴露.py)　[`筛查优先级.py`](evaluation/19_开环复演/筛查优先级.py) |
+| [20](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-branch.md) | 同状态五步闭环分支 | [`branch.py`](evaluation/20_闭环分支/branch.py)　[`生成清单.py`](evaluation/20_闭环分支/生成清单.py)　[`policy.py`](evaluation/20_闭环分支/policy.py)　[`复核分支.py`](evaluation/20_闭环分支/复核分支.py) |
 
 ## 在仓库根目录核对和导出
 

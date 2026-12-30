@@ -36,10 +36,10 @@ C2 发现，直接换掉局部动作有时能救回一局，有时也会丢掉�
 
 | 旧版 | 用途 | 源码 |
 | --- | --- | --- |
-| [22](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-q-v1) | 冻结 Q 评分与监督筛选 | [`q72.py`](train/22_Q筛选/q72.py)　[`qscore.py`](train/22_Q筛选/qscore.py)　[`qmask.py`](train/22_Q筛选/qmask.py)　[`qtrain.py`](train/22_Q筛选/qtrain.py) |
-| [23](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-force-v1) | FORCE 候选动作重标 | [`ftrain.py`](train/23_FORCE/ftrain.py)　[`fcandidate.py`](train/23_FORCE/fcandidate.py)　[`floss.py`](train/23_FORCE/floss.py)　[`fbranch.py`](train/23_FORCE/fbranch.py) |
-| [25](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-distill-v1) | 动作重标与 Q 软蒸馏复核 | [`relabel_check.py`](analysis/25_软蒸馏/relabel_check.py)　[`test_relabel.py`](analysis/25_软蒸馏/test_relabel.py) |
-| [13](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-q-v1) | 成功轨迹的 Q 引导动作重标 | [`engine.py`](train/13_任务1动作重标/bundle/engine.py)　[`study.py`](train/13_任务1动作重标/bundle/study.py)　[`run1.py`](train/13_任务1动作重标/bundle/run1.py) |
+| [22](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-q.md) | 冻结 Q 评分与监督筛选 | [`q72.py`](train/22_Q筛选/q72.py)　[`qscore.py`](train/22_Q筛选/qscore.py)　[`qmask.py`](train/22_Q筛选/qmask.py)　[`qtrain.py`](train/22_Q筛选/qtrain.py) |
+| [23](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-force.md) | FORCE 候选动作重标 | [`ftrain.py`](train/23_FORCE/ftrain.py)　[`fcandidate.py`](train/23_FORCE/fcandidate.py)　[`floss.py`](train/23_FORCE/floss.py)　[`fbranch.py`](train/23_FORCE/fbranch.py) |
+| [25](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t5-distill.md) | 动作重标与 Q 软蒸馏复核 | [`relabel_check.py`](analysis/25_软蒸馏/relabel_check.py)　[`test_relabel.py`](analysis/25_软蒸馏/test_relabel.py) |
+| [13](https://github.com/Jiang575800/rsi-expo-ft/blob/main/experiments/versions/t1-q.md) | 成功轨迹的 Q 引导动作重标 | [`engine.py`](train/13_任务1动作重标/bundle/engine.py)　[`study.py`](train/13_任务1动作重标/bundle/study.py)　[`run1.py`](train/13_任务1动作重标/bundle/run1.py) |
 
 ## 在仓库根目录核对和导出
 

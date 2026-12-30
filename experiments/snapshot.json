@@ -2364,42 +2364,42 @@
     "A1": {
       "path": "A_online_guidance/A1_guidance_effect",
       "tag": "A1-v1.0",
-      "sha256": "c88c2648905fe4dae4c5d4a1fe6e29526725f0db84ade4317d2aa900d8097f21"
+      "sha256": "b571ee7917df54b38f66c6ce5d6a9ae23a809f376bf2b88e2c75f5bb0a5690fc"
     },
     "A2": {
       "path": "A_online_guidance/A2_visual_teacher",
       "tag": "A2-v1.0",
-      "sha256": "5a7bf28a0ce856b9366646c93fd7278c3453dd216572f45a3d533c8740882fcb"
+      "sha256": "6466c132989e7077d6b31c7620c0c8fa8a6b11aa9921c19b211849c1f5624e31"
     },
     "B1": {
       "path": "B_language_relabel/B1_fixed_replay",
       "tag": "B1-v1.0",
-      "sha256": "dc74b6bf3cf8077330f4982db03705432a33256a7e918430c8e50ad67d5fc68e"
+      "sha256": "27090d1a7a43fc5fe44d9eaf86de2bdd6f6294794187582117bfa45f3dbc7d76"
     },
     "B2": {
       "path": "B_language_relabel/B2_online_pipeline",
       "tag": "B2-v1.0",
-      "sha256": "55c0f46494600ec7a73fa2ec9b311fd0d151dbcdfe39ddbabfde30e4986beb58"
+      "sha256": "5d20582203a5203a080e0554f94785b6b9b0502d7db7a663263344beec2af997"
     },
     "C1": {
       "path": "C_expo_base/C1_replay_bc",
       "tag": "C1-v1.0",
-      "sha256": "19e8e0ce837e41a54ea36143a8929ef6a021020881c7c3b384f5763c3744143a"
+      "sha256": "5a93782d79bfb7c9c44294d8761b0b9123939f8c4f6d29b14e0dadd455911bf7"
     },
     "C2": {
       "path": "C_expo_base/C2_action_quality",
       "tag": "C2-v1.0",
-      "sha256": "76c18ca22d8ac8addb3e8dd9cd543f64e00ade2eddf6b8d45103250f4128b78d"
+      "sha256": "dba4772b655dfdd315980ca104a59cf4dc79fbac9e2148e9fa507ed4f99989e2"
     },
     "C3": {
       "path": "C_expo_base/C3_q_relabel",
       "tag": "C3-v1.0",
-      "sha256": "015dda9c86fe5e9e927997c68256a35896c51c22d2a09f737995afe1396b8264"
+      "sha256": "0aed549080369ec5a553f29d9eabf5f8329d7e1b68f11e5113a08e1fcd4ad070"
     },
     "C5": {
       "path": "C_expo_base/C5_online_rl",
       "tag": "C5-v1.0",
-      "sha256": "cd540e0ca0d59c9cbc16e79e807a5e469758f6bd3bed5064339c11ad2457bcd0"
+      "sha256": "dbde90e337c0fda680f6b4290e256436a3d98c6399429a659287a296358d7c39"
     }
   }
 }

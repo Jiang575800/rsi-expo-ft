@@ -29,7 +29,7 @@ python3 -B experiments/snapshot.py --settings ../site.local.json --export ../rsi
 
 ## 在主分支检查合集
 
-第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条还需要完整 Git 历史和全部远端标签。独立源码包使用本页开头的校验命令。
+第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条需要完整的主分支历史、`v4-base` 和八个实验标签。独立源码包使用本页开头的校验命令。
 
 ```sh
 python3 -B experiments/check_offline.py
