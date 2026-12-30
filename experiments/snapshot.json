@@ -1,0 +1,1397 @@
+{
+  "baseline": "f868e44d83d72338eaf7284c3b7171a10730455f",
+  "packages": {
+    "A1": {
+      "path": "A_online_guidance/A1_guidance_effect",
+      "tag": "A1-v1.0",
+      "sha256": "c88c2648905fe4dae4c5d4a1fe6e29526725f0db84ade4317d2aa900d8097f21"
+    }
+  },
+  "files": {
+    "../configs/model/dagger_pi_config.py": "3d2b2ea065728557c7e5a72f0b9d064933d90368796002d8e864baa0a23dcf2b",
+    "../configs/model/expo_ft_libero_config.py": "4f72f01b8bf82d2ff88bd11528482c5fd29e1ba0816b4714924bc1c8afb5ddc1",
+    "../configs/model/expo_ft_libero_v3_config.py": "9f2e24c4a1e25aca7d46f33c15909f33c1a0085f4a909c6ad5196be6584a68d1",
+    "../configs/model/expo_ft_libero_v4_config.py": "8f736e0078dbf0d56ee4c9f95557f0d289e4a41740284a714eaf42d975cca2ba",
+    "../configs/model/expo_ft_pi_config.py": "889bbae2cde16618d3069b27db557b9973965f1cc1c18feb4a1a9c43d004eb9a",
+    "../configs/model/realtime_expo_ft_pi_config.py": "2c9cb8972bd4a27d2ad5af251c2266dbb2ed76a6edd40b1de38137341fd3338e",
+    "../configs/model/rtc_pi_config.py": "998723aa3244c3d15bb211f1982a9d17f8784f912a5a5ae9cf064526872886f7",
+    "../configs/model/sac_config.py": "4434caca600d6d476a90b7cf262156db8f560b134156c371917e94220a8e4aa8",
+    "../configs/model/td_config.py": "018c6bf3fa7f0896673eaf9e95dd6f74cf2b8db358ace304a5a31121b68ad966",
+    "../configs/task/dynamic_pick.py": "33e84fdce78f7960d0e5598c6d977c160d4581869de9419cdc47dbd9a81fb3b0",
+    "../configs/task/libero_pro.py": "b4c771c610697aaa61f8fb855e2d8d06dc39d3a7e6b443a1194050b4a6b67fc4",
+    "../configs/task/light2.py": "3fc2b04a8c6efae2568980c653ae2f5c37dc760c44f30140db2352fd5b37c39b",
+    "../configs/task/pick.py": "83b22cd6b0379e6d3c3961120e4d69e4fce547e3653d9eb25e441a0446502cc6",
+    "../configs/task/real_base.py": "ac269bd0a38044604c190e811833006429f478f25d53c922c628cfd0e80b22e4",
+    "../expo_ft/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "../expo_ft/agents/__init__.py": "a9bcd4f78bff2af0c18cf7df1e5bd721401eb54c7d8cc7c8956537f7ca873f94",
+    "../expo_ft/agents/alg/__init__.py": "dba6a6c301e103913ebc64fef821353c53b6cd1eff6b4435447810429bf58298",
+    "../expo_ft/agents/alg/agent.py": "371ec41b1e7375a9f0d8a40efa61f87d991d4ceb9bdefe5d877eab8ee61fabcd",
+    "../expo_ft/agents/alg/batch_utils.py": "0951649c4d70a084ccb47d269106e102c868da2b2a166ee61b0ce3a325045235",
+    "../expo_ft/agents/alg/bc.py": "6727097e2f3712f84673d95904b340e0b0eda32692a50cfd264620b8d592c4e0",
+    "../expo_ft/agents/alg/expo_ft.py": "016d771c8e969ad2cb4f47371b63bbcb72027ed1e7e4b4b760140b9edbf2b2e5",
+    "../expo_ft/agents/alg/realtime_expo_ft.py": "b888d236e997c09d401ec6d075237976ddccfb1de8712d71eac196f83d79d471",
+    "../expo_ft/agents/alg/rtc.py": "45544aff9492092692e64909651b7e41da164d153a0214c8d15ce8c6deca0597",
+    "../expo_ft/agents/vla/__init__.py": "994165ed582e5c33ed88d7219f8afd1539b79ffa6a9696cbe6a24624e7a3f5f3",
+    "../expo_ft/agents/vla/pi05.py": "70230e1129768799efe9c90aff8961c782c3a04085a5064c694c8e213ef2105f",
+    "../expo_ft/agents/vla/vla_base.py": "8c5f788664d94e08f82a8814ac1865fa9dc9fd7df182efb9d95ff75c44635537",
+    "../expo_ft/data/__init__.py": "6a8a60ef628eb5eb0799ce5d83f73a41e2b5d83d47dd1c62c0237e89cb5a0c15",
+    "../expo_ft/data/batch_processor.py": "de37dee8b4c9afb867dc7dad527da621a7c7b9eaf20f03ec47a65e63da933dbd",
+    "../expo_ft/data/dataset.py": "9cf386e284b6633106801573604d9e3893cc80d4f6c40c9397ad19cdc651a8de",
+    "../expo_ft/data/replay_buffer.py": "90e9c21682e7daea69c737685c55699ffbe285d65c4a4aad94d87a9879bd2a78",
+    "../expo_ft/distributions/__init__.py": "9e9db39e6a2bc3db4e1249ec03bbbe029789e16a12f80a0a658ebfccda5c3502",
+    "../expo_ft/distributions/tanh_normal.py": "4d401a68c5176a907cc6abccbb64e7ee504503bc84bd973431854b4a1f3973f4",
+    "../expo_ft/distributions/tanh_transformed.py": "815e4e2614209b1890ee42b822cad988294a6a623f0afa2c589ea7840a11cc7d",
+    "../expo_ft/env/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "../expo_ft/env/droid_utils.py": "c7be1cf2661106869f36c865e2e0bc3aa21f9d1d463f78f9fbe834553f87fcd0",
+    "../expo_ft/env/env_client.py": "ec9c424e1d93e6106c4b9fde099bd6ab29d43e8676bca26a86264f064d4b3e0c",
+    "../expo_ft/env/libero_gpu.py": "5ece6235aa84be3c0191307336bcf032e35e4db7d5daecddb5e3179f978feb29",
+    "../expo_ft/env/libero_mjx_adapter.py": "146b96c09050b908aaa8a342fc92164cbdce3d86ff74dfe4b586c8b07589d1ee",
+    "../expo_ft/env/libero_pro_adapter.py": "05b383b7f534cc761ed7bc31e737ef454ac4eb9386a01973f3688f864d5f155d",
+    "../expo_ft/networks/__init__.py": "170c37f54c7a9cd69054f3740aecc9f5c69235d8606c24c6a37465ca2960eaac",
+    "../expo_ft/networks/encoders.py": "28c2785819e5ad00aa579ddbe706d9caf1e40731819c14e644bace0bbe807c19",
+    "../expo_ft/networks/ensemble.py": "65270e156b06dd7968e435d22ca416c1abc43b1da240fb06741392c514ed7782",
+    "../expo_ft/networks/mlp.py": "2b8b6f646b6e5839bf8057e2e2cd96e717acbad11b02b408d5dd6edef074c635",
+    "../expo_ft/networks/mlp_resnet.py": "6bad9dba522355d9eda18eb4012013244a259867652d77dc5a900617b1a66ab9",
+    "../expo_ft/networks/pixel_multiplexer.py": "5d38a6c33f65d2777182dccf648d22cd57b93f31a0d6435ff4a598b8b64b87af",
+    "../expo_ft/networks/state_action_value.py": "6d197f79c124d37cd3ee75737ccefcf6dfb26daa9217da890553a3fda1eb7c60",
+    "../expo_ft/networks/temperature.py": "3475eea5b9601c8f21a24c732ab511b2c43ef738870ea4a35bdc76f2f6888727",
+    "../expo_ft/subtasks/__init__.py": "77f7619ab43756f3622b355a30e150d02114b3d3f58108d299e2476af598709b",
+    "../expo_ft/subtasks/_storage.py": "a3d940143277fbcecf9fb3e66439b76d25e03176c39c866e1326576eda5fdda9",
+    "../expo_ft/subtasks/budget.py": "3f30504c91f01ea2cf4175fdd1e0c693607752f0d6b00b7437e7dc29326c0a3a",
+    "../expo_ft/subtasks/episodes.py": "7c4df8dcb1e5b51448aa15c46e21c2c4303b433fb38b8bd4cb8d5b612bbd803b",
+    "../expo_ft/subtasks/platform_proxy.py": "18e6589939314ae4ec2ca84563a0533ba26699f3d946c1cee5242e789a0ecba0",
+    "../expo_ft/subtasks/relay.py": "b732cd1db00506f563ab09d69b5903575a3412289536418a2d3ec8e093243ea2",
+    "../expo_ft/subtasks/teacher.py": "f29113d09f2ac23195a58e4e30987be6ff1f951d46bb3a6e95cdb41521b7ba93",
+    "../expo_ft/types.py": "79c2193a906cb34950df2896775837d8e946fcc8d0cf0ee68cda6598bc5d8727",
+    "../expo_ft/utils/__init__.py": "da23e9368aefc29aeff074cc88ce9e28a9ed6604ddd46192c6f4767b0915782b",
+    "../expo_ft/utils/augmentation.py": "28ffd7bff353c5fb035f8adc2191f3aa296a32363c66c466e584c724390076f5",
+    "../expo_ft/utils/log_utils.py": "ebcf2206360c31ef80fd83f65cb8be095d4a95a63412f641ae37ab1aad591469",
+    "../expo_ft/utils/loop_utils.py": "e8406c305784a80c1c4c0119c199270458885cdabafb08c5be855669486948db",
+    "../expo_ft/utils/timer.py": "793ef9480569f597e460198780372f9deb7d46358efd7bf0138d17c58716bc23",
+    "../expo_ft/utils/train_utils.py": "f1c3ac5e55c7eb7ff17ba48a8c2ac36b1f7a8b262b69910ef5e2fc0e9565fa7b",
+    "../scripts/libero_v3/run.py": "9d4fe8612050022790319a4a5abfe8e3a1d562afe64d017dcf3691e82bafe175",
+    "../scripts/libero_v3/sft.py": "1d4857a38fdbeae7ad031e087ad60853345e38f06afb5d70777f2ac0c71f7108",
+    "../scripts/libero_v4/benchmark_td.py": "a9bafda83763cbfdb8cb57874483c89cfd652bb13e816246783b1de7b1e0e2fe",
+    "../scripts/libero_v4/flower_eval.py": "6c5455974f9290d7ed653a53c86bd75dc9791cd13d55b862e8887687c3e3f516",
+    "../scripts/libero_v4/flower_policy.py": "7ee852f95c43479310c2fc97ac5161220ae4f4c725ecdfdb70563302017da656",
+    "../scripts/libero_v4/guidance_analysis.py": "621fdc14d636967e743f0dee85bf4ccdee2833f2093f82a59b87c7026668e841",
+    "../scripts/libero_v4/menu_observation.py": "b22e8d8a20d16571b956ed50dc87fda8e748ff697b05763f3e34fe13f63bbcbd",
+    "../scripts/libero_v4/paired.py": "0350e9750c3f0a58d8b9a090b8abb6b616d13c88a956dab453d9a8c79ca33206",
+    "../scripts/libero_v4/queue_5090.py": "6dcdd9e9435d7867308181f278754f5c35ef8a8fd80ecda42542fe796e9f1ea1",
+    "../scripts/libero_v4/replay_physics.py": "39e60cb8f5faf9f555cf0a2bc769c5af1dfef078d70f4e6d04c75c71f13b0211",
+    "../scripts/libero_v4/run.py": "f0bb5feec40d5b67d1b1d9c468aadc9c3e2e80bdfcb61ac32838680463aea5d3",
+    "history/停滞现场复判-20261220/取回原现场.py": "9e7eaf16b026e9716968260628394627809b94867304c486e9ec24f08fd26f37",
+    "history/停滞现场复判-20261220/复用审计.py": "6d6d8e08f70246db77d305dd8e2bf80971f8916dc430261fc629ecc3f4d2b420",
+    "history/停滞现场复判-20261220/核对现存权重.py": "afb78c4a781ca3844379b68319f96e2b951c858f7a3218fbd15127a3c44b5cd8",
+    "history/在线引导单卡-20261221/acquire.py": "bda5a26b0e298786dbe886a2e223c2e320a9813cb3c0f270878b400cb933512f",
+    "history/在线引导单卡-20261221/analysis_run.py": "5be0c9d4050787d134fe4ddd3143a0544450cfc737902cef3e76a759c4a2a748",
+    "history/在线引导单卡-20261221/cloud_sol.py": "a422df7e2bdd28d4e50c8ac80458253af1e377e51c798b92b53a5391e3d7e66f",
+    "history/在线引导单卡-20261221/curl_sol.py": "eb62423c301f38449e95d919bdd4089dcf075cd720c8730b808fb873691f3fd7",
+    "history/在线引导单卡-20261221/deploy_local.py": "6358a05d5271a1da53a929e0ab880d7b4cd89fc3be617731e5af28ee428fd4b3",
+    "history/在线引导单卡-20261221/drive_run.py": "9a1854f609a4b71cbd3d467f758b49d3877286a22b4790c59bbfcd8b7bb106d0",
+    "history/在线引导单卡-20261221/finalize_receipts.py": "a3fba3c275aab67be7348d97d53b43c3e5e9531af46154f673e4c3257fce7b62",
+    "history/在线引导单卡-20261221/gpu2.sh": "71dc61f49be3780c53348d04c095dcae33ee6864bd13688a133251f4ad2e5967",
+    "history/在线引导单卡-20261221/make_status.py": "8ad0ad9cfead00cc9869908bd4e8ceaa93416ae5d39371f89a09c13805dcb1c1",
+    "history/在线引导单卡-20261221/observe_local.py": "c3b8fc38821a7e89c1141a2ec4b2432dfbbd0a236f4133fa1b3de040e8dff25f",
+    "history/在线引导单卡-20261221/phase_local.py": "cfc64ede647bd5cabef2d148470216275bde18fbd2dfbb233b9ab3abfaba72d4",
+    "history/在线引导单卡-20261221/phase_rule.py": "1a4824e9b375eae412953ff0e7409b5615775f42aeeab47d1cb899af652aaa30",
+    "history/在线引导单卡-20261221/release.py": "1b6a2abfbf371e343ddb4c8394ab867cfe7b27bae9297aecad8599768f3b3a54",
+    "history/在线引导单卡-20261221/request_local.py": "ee0b35dc4ef84b03139248479037c4c72a0c19cf9bc7a92bfdfd5b16913e93aa",
+    "history/在线引导单卡-20261221/retrieve.py": "579f57d5d5c9018098889e9a7d29fbbf94843a5168ee8e72ebf653e34fe5cf38",
+    "history/在线引导单卡-20261221/robust.py": "d822182db283f6d52f8e385e7562281c96a3d73dea9de107260ccff7f05e9b6e",
+    "history/在线引导单卡-20261221/rsi_single.py": "1d61d6830f3f808b7ac4fd8d842a34d5428aef07223762a1df98725df135f096",
+    "history/在线引导单卡-20261221/sparse.py": "c723982113e316279e4494c745137ba94e19766a1b2dd6621236e55b189b037d",
+    "history/在线引导单卡-20261221/stage_fetch.py": "8b07e3f5fb03529135572d7687fd07a02c3d99b0c5cd38246b34dac7b4b05155",
+    "history/在线引导单卡-20261221/stage_model.py": "69cf128bfe15acf00e01c8053e0beb13a41e8dee85675cdfdd6e3e84e035989e",
+    "history/在线引导单卡-20261221/stage_report.py": "bec2fb1df67e887a6ace0a5712379af79a0f1c8fa1f38c019190930eebc2352f",
+    "history/在线引导单卡-20261221/stage_run.py": "49602347b2698e1e8a9106a97a1c025d815edc8b3992f84bd746d6424049a0f7",
+    "history/在线引导单卡-20261221/stage_watch.py": "1b37b08e0e0d185e9da9b1e8546f22aed8a730e7951c2d4d520bcc2a35602c2c",
+    "history/在线引导单卡-20261221/stage_worker.py": "e51ccf04ebd855dca193f0ebea1aff603db05951d109d48b6439fe5b5650e7d0",
+    "history/在线引导单卡-20261221/sync_answers.py": "ae31b5bd7d621049024a28a7fcd46aa76c40e2f6482b0a05ce2b85e68cba82ab",
+    "history/在线引导单卡-20261221/test_analysis_run.py": "18843080555a944cc15730ec9a10ec7eb2c28a47594f5f25b17185860dc03fe5",
+    "history/在线引导单卡-20261221/test_cloud_sol.py": "0dd516c09d35fb1c482a995c2a1e7be48e1f2b89ceca4cc468abb40e218beb75",
+    "history/在线引导单卡-20261221/test_curl_sol.py": "7fe00a2f1a626e541a091fd6535b140baf44d2e0893931b404157123993a4401",
+    "history/在线引导单卡-20261221/test_robust.py": "028438263fec96b4003392d2f1bd25d662cefb40bc3a3f46f6bb76357ea0ad5a",
+    "history/在线引导单卡-20261221/test_single.py": "b5a90149a3c2d67c24578817187e700b77a44f2fbb9205f305b08ee80f8b64b9",
+    "history/在线引导单卡-20261221/test_sparse.py": "4284fe315afb498ca95ababa89f35caffe14a860bf5089ef45b0cfddcda041ff",
+    "history/在线引导单卡-20261221/test_stage_report.py": "56b627ea8ab3e6b663d11ba2445afd569b43c1e04d36144d584b302172f4b3b4",
+    "history/在线引导单卡-20261221/test_stage_run.py": "ac3d276e1f16fed04fcadc0e431c670b480dedc649999885cf8f806cf19bb8c5",
+    "history/在线引导单卡-20261221/test_timing_branch.py": "8dda0986d51fef409dace2c0bff16d6a25b6691176519e4f4030f37c6293cf2b",
+    "history/在线引导单卡-20261221/test_timing_frames.py": "09c2560a94787eb97947b950d6e7165c2d1c4ed9ab468b57e22481f7753eef1f",
+    "history/在线引导单卡-20261221/test_timing_prefix.py": "ab66b43759c46ccda9c6473ddabab6ac001a90027cd54e20764adf6c10a62833",
+    "history/在线引导单卡-20261221/test_timing_report.py": "ae602db74fd81ecebbeb0a9f3fc2a21cdec494e98c143a07df27840f2e97c442",
+    "history/在线引导单卡-20261221/test_timing_run.py": "c9d25a34990fa9ad2b8291fa7c53143506375e2bf54c87d4399d56163b94f9d7",
+    "history/在线引导单卡-20261221/test_timing_sol.py": "3c2698ff2dbd6cc387b63ceddd271d0da080479ad87194e28f38634973c92b6a",
+    "history/在线引导单卡-20261221/timing_audit.py": "53a0b725a72a430edf32b4934bac667e9a10ff4307b70aef300e0ad18c118f29",
+    "history/在线引导单卡-20261221/timing_branch.py": "05515c88fff6da968cf5012dbfe0b6178680d47559457a5858798fe6c40533a1",
+    "history/在线引导单卡-20261221/timing_check.py": "046ee239a365a3847c45f4480694a7cae4309a5f7e0351a582987b79c7626d1a",
+    "history/在线引导单卡-20261221/timing_fetch.py": "19a687b0340a457ab3f2517076f76d9665dff0e99cc7ee606d8f5436777b0d17",
+    "history/在线引导单卡-20261221/timing_frames.py": "b9a1079493a35842d1cfb40f1a8572e00501fc424cff1d49c7b77c1970a13003",
+    "history/在线引导单卡-20261221/timing_prefix.py": "c52f4f5df0c1b12673ddf97203ffe8fafd4b6a4046e08d24442ac878670ba2c8",
+    "history/在线引导单卡-20261221/timing_report.py": "6d225f76a02c9b4c11496abc601d193edeadba4e0a29f168389c6cf2d1e0b752",
+    "history/在线引导单卡-20261221/timing_run.py": "e2ca7fb527a75ab6199353949e2b9918133590f94bdb12b154ded4d877d3d57e",
+    "history/在线引导单卡-20261221/timing_sol.py": "d06836909aeb7864828bada16bfe331fe7db319929ef1911fa84eb747c49157e",
+    "history/在线引导单卡-20261221/timing_train_audit.py": "e292aae4a0bac0e793c6e15d9c506812acc305ba28428b513d0544d508799e4d",
+    "history/在线引导单卡-20261221/timing_watch.py": "923af9b872afcf91b84962df8aeeedb34bae4fbe3549df32ce49de1c872b8bf4",
+    "history/在线引导单卡-20261221/watch.py": "6305f5219584fe4957f985332c541475c4e9725c157e958df3068b54e84adc9b",
+    "history/在线引导复判-20261221/复判复算.py": "d9f4a5758bd70cb952234e80312eae95051370e27bfe046543a66be33c83f7dc",
+    "history/在线引导复核-20261220/early.py": "6be048d75c0bfda7ea226a0d3851198860d9a788c099a61e4c88d6265b150811",
+    "history/在线引导复核-20261220/guidance.py": "e8e4a9a0317f5ff4a4899e01f432a6622729e198844b0d7435e4cddba12407e6",
+    "history/在线引导复核-20261220/launch.sh": "5cea6c97d9cda40068bcc77080a52df96628b2ea8dfb74342e5d2f85f01ad723",
+    "history/在线引导复核-20261220/online_sol.py": "8d618ba2902ed52f5ebdff809f05300ba05a2edef6d5415e612acea6de862374",
+    "history/在线引导复核-20261220/pair_audit.py": "11e92f8b1df9e53cd23e0503d2eb132794a92b6cd4958c8ae54bf26cedb7cc8c",
+    "history/在线引导复核-20261220/panel.py": "e9f8c49c8305b96a0bb584f2d4b0216a80cd7021376dc3c90db9e438fe27c32f",
+    "history/在线引导复核-20261220/run_probe.py": "2f87219ac78c2e22fc6c7257ba7004fde1973189403ad4f78de73c91a945c923",
+    "history/在线引导复核-20261220/sol.py": "b2fcfbdece9e3d5e6c98ca42cdba203240c35901855896948556c6f53e820f2b",
+    "history/在线引导复核-20261220/sol_transport.py": "165a8c6b4423044fac3e1a651d7f741ba3e4eaa4b237df046b90a677373cb88a",
+    "history/在线引导复核-20261220/test_early.py": "be3bf864f2663b3d5a02baf70efea481f21d805e1b7a3795520e46d4cbf486cf",
+    "history/在线引导复核-20261220/test_guidance.py": "53b34961116c259403626d300284b133acb32a2c0190f45ef68c928ff656810e",
+    "history/在线引导复核-20261220/test_online_sol.py": "b22b6b61e108882568275c595b8783ec921cb5e2b0106a8cc10802af817312eb",
+    "history/在线引导复核-20261220/test_pair_audit.py": "6352ed18be2848dbb1b3651e9c5a661ebddb2478f7928948eb16fa57c9fd7dd4",
+    "history/在线引导复核-20261220/test_panel.py": "1afcbc75d159ebf72c85fb2711bebfbe3cca367921b93d21be34dbf409ee341a",
+    "history/在线引导复核-20261220/test_probe.py": "0d58013c1779572450e6f664936e3ad09b1becaff9f0f51793b510df23fb865e",
+    "history/在线引导复核-20261220/test_sol.py": "3a93139b20a8250d87fb2e2417e4e72a1682c3e3f8b43db22fb86633cef0d154",
+    "history/在线引导复核-20261220/test_sol_transport.py": "8f2ba5888d9239c934825a0b036b6684813b17d86c4b518ecd6d4ef0624f023e",
+    "runtime/rsi-holdout-1212/receipt.json": "7a48496f0702427d834a5be080c6e0a02ea185575cee23ff94df888b4ddc57ed",
+    "runtime/rsi-holdout-1212/task1-transfer/tensor-verification.json": "bec5525c2b9bd0404de1153503f78fc0b79c0c223bf7d3ff8fccc1a02920e3ee",
+    "runtime/rsi-holdout-1212/task1.json": "fe0914989b5e1304428e310dffece57b55c37d012d48cd663a91b25147210406",
+    "runtime/rsi-holdout-1212/任务1准备.py": "956be84994f2fd935cfdc2434e3028516ce737cdfca2eeb7d440d44dda5874d7",
+    "runtime/rsi-next-task5-prep-1210/baseline-180/task.json": "a64fac1ee2cbcb14b88425ebb639dc78fb8d045b75d40617ed7f5c4b35c3a8ae",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/libero_driver.py": "aaa87a8f3a45a8ce1a8247fc569f47bccbce37426f4397502f4a07a43334a904",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/mixed_sft.py": "2060adfe9f489fbfa72188e53ebfc563801f2dfb523b761a20fd5f57cd65ca15",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/train_pi_robo.py": "41b8f0399a03609bb3d6781a9c0a5d3a7bd004116c0322bd937e1e87ba757c5b",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api.py": "04a9258fb9b7e92cc4b8f6dc3dbe74bb2e11989f2ca8439344513f1c236103de",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_core.py": "9eb21ea18eb7767048bbd02ee60402ac32e66cd52bf15282aea21319d14cbf59",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_metrics.py": "bd2564fe59c56870ac91f0a67cf658f8b9951ac73451a1cf85400f12da4abc9c",
+    "runtime/rsi-task2-sol-1209/assets.py": "3dee33dbc5bd714f643dda5c1937530f4178860a87b34f635f8fd1f896cfdfcb",
+    "runtime/rsi-task2-sol-1209/pi05-lock.json": "057573a4fa01d48befd1b49cefec39fbb7e411b53cfae474e969cab13b8a1353",
+    "runtime/rsi-task2-sol-1209/runtime/headless-requirements.txt": "a96c018c185ae4607c0a09b124b0c69204f9b4d309cc17b10df766667206e3a6",
+    "runtime/rsi-task2-sol-1209/runtime/libero-config/config.yaml": "26a74c5f8e1e02b9dac1cf876f338b9f31493698c484bcc0c95559bad8541f2b"
+  },
+  "storage": {
+    "history/停滞现场复判-20261220/取回原现场.py": "A_online_guidance/A1_guidance_effect/analysis/01_停滞现场/取回原现场.py",
+    "history/停滞现场复判-20261220/复用审计.py": "A_online_guidance/A1_guidance_effect/analysis/01_停滞现场/复用审计.py",
+    "history/停滞现场复判-20261220/核对现存权重.py": "A_online_guidance/A1_guidance_effect/analysis/01_停滞现场/核对现存权重.py",
+    "history/在线引导单卡-20261221/acquire.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/acquire.py",
+    "history/在线引导单卡-20261221/analysis_run.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/analysis_run.py",
+    "history/在线引导单卡-20261221/cloud_sol.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/cloud_sol.py",
+    "history/在线引导单卡-20261221/curl_sol.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/curl_sol.py",
+    "history/在线引导单卡-20261221/deploy_local.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/deploy_local.py",
+    "history/在线引导单卡-20261221/drive_run.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/drive_run.py",
+    "history/在线引导单卡-20261221/finalize_receipts.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/finalize_receipts.py",
+    "history/在线引导单卡-20261221/gpu2.sh": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/gpu2.sh",
+    "history/在线引导单卡-20261221/make_status.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/make_status.py",
+    "history/在线引导单卡-20261221/observe_local.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/observe_local.py",
+    "history/在线引导单卡-20261221/phase_local.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/phase_local.py",
+    "history/在线引导单卡-20261221/phase_rule.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/phase_rule.py",
+    "history/在线引导单卡-20261221/release.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/release.py",
+    "history/在线引导单卡-20261221/request_local.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/request_local.py",
+    "history/在线引导单卡-20261221/retrieve.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/retrieve.py",
+    "history/在线引导单卡-20261221/robust.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/robust.py",
+    "history/在线引导单卡-20261221/rsi_single.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/rsi_single.py",
+    "history/在线引导单卡-20261221/sparse.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/sparse.py",
+    "history/在线引导单卡-20261221/stage_fetch.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_fetch.py",
+    "history/在线引导单卡-20261221/stage_model.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_model.py",
+    "history/在线引导单卡-20261221/stage_report.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_report.py",
+    "history/在线引导单卡-20261221/stage_run.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_run.py",
+    "history/在线引导单卡-20261221/stage_watch.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_watch.py",
+    "history/在线引导单卡-20261221/stage_worker.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_worker.py",
+    "history/在线引导单卡-20261221/sync_answers.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/sync_answers.py",
+    "history/在线引导单卡-20261221/test_analysis_run.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_analysis_run.py",
+    "history/在线引导单卡-20261221/test_cloud_sol.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_cloud_sol.py",
+    "history/在线引导单卡-20261221/test_curl_sol.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_curl_sol.py",
+    "history/在线引导单卡-20261221/test_robust.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_robust.py",
+    "history/在线引导单卡-20261221/test_single.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_single.py",
+    "history/在线引导单卡-20261221/test_sparse.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/test_sparse.py",
+    "history/在线引导单卡-20261221/test_stage_report.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/test_stage_report.py",
+    "history/在线引导单卡-20261221/test_stage_run.py": "A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/test_stage_run.py",
+    "history/在线引导单卡-20261221/test_timing_branch.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_branch.py",
+    "history/在线引导单卡-20261221/test_timing_frames.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_frames.py",
+    "history/在线引导单卡-20261221/test_timing_prefix.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_prefix.py",
+    "history/在线引导单卡-20261221/test_timing_report.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_report.py",
+    "history/在线引导单卡-20261221/test_timing_run.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_run.py",
+    "history/在线引导单卡-20261221/test_timing_sol.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/test_timing_sol.py",
+    "history/在线引导单卡-20261221/timing_audit.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_audit.py",
+    "history/在线引导单卡-20261221/timing_branch.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_branch.py",
+    "history/在线引导单卡-20261221/timing_check.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_check.py",
+    "history/在线引导单卡-20261221/timing_fetch.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_fetch.py",
+    "history/在线引导单卡-20261221/timing_frames.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_frames.py",
+    "history/在线引导单卡-20261221/timing_prefix.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_prefix.py",
+    "history/在线引导单卡-20261221/timing_report.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_report.py",
+    "history/在线引导单卡-20261221/timing_run.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_run.py",
+    "history/在线引导单卡-20261221/timing_sol.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_sol.py",
+    "history/在线引导单卡-20261221/timing_train_audit.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_train_audit.py",
+    "history/在线引导单卡-20261221/timing_watch.py": "A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_watch.py",
+    "history/在线引导单卡-20261221/watch.py": "A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/watch.py",
+    "history/在线引导复判-20261221/复判复算.py": "A_online_guidance/A1_guidance_effect/analysis/01_复判/复判复算.py",
+    "history/在线引导复核-20261220/early.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/early.py",
+    "history/在线引导复核-20261220/guidance.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/guidance.py",
+    "history/在线引导复核-20261220/launch.sh": "A_online_guidance/A1_guidance_effect/analysis/01_复核/launch.sh",
+    "history/在线引导复核-20261220/online_sol.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/online_sol.py",
+    "history/在线引导复核-20261220/pair_audit.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/pair_audit.py",
+    "history/在线引导复核-20261220/panel.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/panel.py",
+    "history/在线引导复核-20261220/run_probe.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/run_probe.py",
+    "history/在线引导复核-20261220/sol.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/sol.py",
+    "history/在线引导复核-20261220/sol_transport.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/sol_transport.py",
+    "history/在线引导复核-20261220/test_early.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_early.py",
+    "history/在线引导复核-20261220/test_guidance.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_guidance.py",
+    "history/在线引导复核-20261220/test_online_sol.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_online_sol.py",
+    "history/在线引导复核-20261220/test_pair_audit.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_pair_audit.py",
+    "history/在线引导复核-20261220/test_panel.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_panel.py",
+    "history/在线引导复核-20261220/test_probe.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_probe.py",
+    "history/在线引导复核-20261220/test_sol.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_sol.py",
+    "history/在线引导复核-20261220/test_sol_transport.py": "A_online_guidance/A1_guidance_effect/analysis/01_复核/test_sol_transport.py",
+    "runtime/rsi-holdout-1212/receipt.json": "shared/runtime/rsi-holdout-1212/receipt.json",
+    "runtime/rsi-holdout-1212/task1-transfer/tensor-verification.json": "shared/runtime/rsi-holdout-1212/task1-transfer/tensor-verification.json",
+    "runtime/rsi-holdout-1212/task1.json": "shared/runtime/rsi-holdout-1212/task1.json",
+    "runtime/rsi-holdout-1212/任务1准备.py": "shared/runtime/rsi-holdout-1212/任务1准备.py",
+    "runtime/rsi-next-task5-prep-1210/baseline-180/task.json": "shared/runtime/rsi-next-task5-prep-1210/baseline-180/task.json",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/libero_driver.py": "shared/runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/libero_driver.py",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/mixed_sft.py": "shared/runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/mixed_sft.py",
+    "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/train_pi_robo.py": "shared/runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/train_pi_robo.py",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api.py": "shared/runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api.py",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_core.py": "shared/runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_core.py",
+    "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_metrics.py": "shared/runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_metrics.py",
+    "runtime/rsi-task2-sol-1209/assets.py": "shared/runtime/rsi-task2-sol-1209/assets.py",
+    "runtime/rsi-task2-sol-1209/pi05-lock.json": "shared/runtime/rsi-task2-sol-1209/pi05-lock.json",
+    "runtime/rsi-task2-sol-1209/runtime/headless-requirements.txt": "shared/runtime/rsi-task2-sol-1209/runtime/headless-requirements.txt",
+    "runtime/rsi-task2-sol-1209/runtime/libero-config/config.yaml": "shared/runtime/rsi-task2-sol-1209/runtime/libero-config/config.yaml"
+  },
+  "task5": {
+    "rsi-next-task5-prep-1210/mixed-sft-holdout-30/task.json": "runtime/rsi-next-task5-prep-1210/baseline-180/task.json"
+  },
+  "task1": [
+    [
+      "rsi-guide-single-1221/v1/rsi_single.py",
+      "history/在线引导单卡-20261221/rsi_single.py",
+      [
+        2026,
+        12,
+        21,
+        13,
+        3,
+        28
+      ],
+      2172649472
+    ],
+    [
+      "rsi-holdout-1212/receipt.json",
+      "runtime/rsi-holdout-1212/receipt.json",
+      [
+        2026,
+        12,
+        12,
+        8,
+        20,
+        6
+      ],
+      2172649472
+    ],
+    [
+      "rsi-holdout-1212/task1-transfer/tensor-verification.json",
+      "runtime/rsi-holdout-1212/task1-transfer/tensor-verification.json",
+      [
+        2026,
+        12,
+        12,
+        8,
+        23,
+        28
+      ],
+      2172649472
+    ],
+    [
+      "rsi-holdout-1212/task1.json",
+      "runtime/rsi-holdout-1212/task1.json",
+      [
+        2026,
+        12,
+        12,
+        8,
+        22,
+        54
+      ],
+      2172649472
+    ],
+    [
+      "rsi-holdout-1212/任务1准备.py",
+      "runtime/rsi-holdout-1212/任务1准备.py",
+      [
+        2026,
+        12,
+        12,
+        8,
+        21,
+        36
+      ],
+      2172649472
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/dagger_pi_config.py",
+      "../configs/model/dagger_pi_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/expo_ft_libero_config.py",
+      "../configs/model/expo_ft_libero_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/expo_ft_libero_v3_config.py",
+      "../configs/model/expo_ft_libero_v3_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/expo_ft_libero_v4_config.py",
+      "../configs/model/expo_ft_libero_v4_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/expo_ft_pi_config.py",
+      "../configs/model/expo_ft_pi_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/realtime_expo_ft_pi_config.py",
+      "../configs/model/realtime_expo_ft_pi_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/rtc_pi_config.py",
+      "../configs/model/rtc_pi_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/sac_config.py",
+      "../configs/model/sac_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/model/td_config.py",
+      "../configs/model/td_config.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/task/dynamic_pick.py",
+      "../configs/task/dynamic_pick.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/task/libero_pro.py",
+      "../configs/task/libero_pro.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/task/light2.py",
+      "../configs/task/light2.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/task/pick.py",
+      "../configs/task/pick.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/configs/task/real_base.py",
+      "../configs/task/real_base.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/__init__.py",
+      "../expo_ft/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/__init__.py",
+      "../expo_ft/agents/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/__init__.py",
+      "../expo_ft/agents/alg/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/agent.py",
+      "../expo_ft/agents/alg/agent.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/batch_utils.py",
+      "../expo_ft/agents/alg/batch_utils.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/bc.py",
+      "../expo_ft/agents/alg/bc.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/expo_ft.py",
+      "../expo_ft/agents/alg/expo_ft.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/realtime_expo_ft.py",
+      "../expo_ft/agents/alg/realtime_expo_ft.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/alg/rtc.py",
+      "../expo_ft/agents/alg/rtc.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/vla/__init__.py",
+      "../expo_ft/agents/vla/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/vla/pi05.py",
+      "../expo_ft/agents/vla/pi05.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/agents/vla/vla_base.py",
+      "../expo_ft/agents/vla/vla_base.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/data/__init__.py",
+      "../expo_ft/data/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/data/batch_processor.py",
+      "../expo_ft/data/batch_processor.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/data/dataset.py",
+      "../expo_ft/data/dataset.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/data/replay_buffer.py",
+      "../expo_ft/data/replay_buffer.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/distributions/__init__.py",
+      "../expo_ft/distributions/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/distributions/tanh_normal.py",
+      "../expo_ft/distributions/tanh_normal.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/distributions/tanh_transformed.py",
+      "../expo_ft/distributions/tanh_transformed.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/__init__.py",
+      "../expo_ft/env/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/droid_utils.py",
+      "../expo_ft/env/droid_utils.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/env_client.py",
+      "../expo_ft/env/env_client.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/libero_gpu.py",
+      "../expo_ft/env/libero_gpu.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/libero_mjx_adapter.py",
+      "../expo_ft/env/libero_mjx_adapter.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/env/libero_pro_adapter.py",
+      "../expo_ft/env/libero_pro_adapter.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/libero_driver.py",
+      "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/libero_driver.py",
+      [
+        2026,
+        12,
+        11,
+        12,
+        11,
+        28
+      ],
+      2175008768
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/__init__.py",
+      "../expo_ft/networks/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/encoders.py",
+      "../expo_ft/networks/encoders.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/ensemble.py",
+      "../expo_ft/networks/ensemble.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/mlp.py",
+      "../expo_ft/networks/mlp.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/mlp_resnet.py",
+      "../expo_ft/networks/mlp_resnet.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/pixel_multiplexer.py",
+      "../expo_ft/networks/pixel_multiplexer.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/state_action_value.py",
+      "../expo_ft/networks/state_action_value.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/networks/temperature.py",
+      "../expo_ft/networks/temperature.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/__init__.py",
+      "../expo_ft/subtasks/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/_storage.py",
+      "../expo_ft/subtasks/_storage.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/budget.py",
+      "../expo_ft/subtasks/budget.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/episodes.py",
+      "../expo_ft/subtasks/episodes.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/platform_proxy.py",
+      "../expo_ft/subtasks/platform_proxy.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/relay.py",
+      "../expo_ft/subtasks/relay.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/subtasks/teacher.py",
+      "../expo_ft/subtasks/teacher.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/types.py",
+      "../expo_ft/types.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/__init__.py",
+      "../expo_ft/utils/__init__.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/augmentation.py",
+      "../expo_ft/utils/augmentation.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/log_utils.py",
+      "../expo_ft/utils/log_utils.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/loop_utils.py",
+      "../expo_ft/utils/loop_utils.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/timer.py",
+      "../expo_ft/utils/timer.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/expo_ft/utils/train_utils.py",
+      "../expo_ft/utils/train_utils.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v3/run.py",
+      "../scripts/libero_v3/run.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v3/sft.py",
+      "../scripts/libero_v3/sft.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/benchmark_td.py",
+      "../scripts/libero_v4/benchmark_td.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/flower_eval.py",
+      "../scripts/libero_v4/flower_eval.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/flower_policy.py",
+      "../scripts/libero_v4/flower_policy.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/guidance_analysis.py",
+      "../scripts/libero_v4/guidance_analysis.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/menu_observation.py",
+      "../scripts/libero_v4/menu_observation.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/mixed_sft.py",
+      "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/mixed_sft.py",
+      [
+        2026,
+        12,
+        9,
+        11,
+        25,
+        32
+      ],
+      2175008768
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/paired.py",
+      "../scripts/libero_v4/paired.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/queue_5090.py",
+      "../scripts/libero_v4/queue_5090.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/replay_physics.py",
+      "../scripts/libero_v4/replay_physics.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/scripts/libero_v4/run.py",
+      "../scripts/libero_v4/run.py",
+      [
+        2026,
+        12,
+        9,
+        8,
+        48,
+        44
+      ],
+      2176057344
+    ],
+    [
+      "rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/train_pi_robo.py",
+      "runtime/rsi-next-task5-prep-1210/mixed-sft-holdout-30/code/train_pi_robo.py",
+      [
+        2026,
+        12,
+        11,
+        12,
+        11,
+        28
+      ],
+      2175008768
+    ],
+    [
+      "rsi-task1-zero-api-1213/后续阶段/task1_zero_api.py",
+      "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api.py",
+      [
+        2026,
+        12,
+        13,
+        7,
+        43,
+        10
+      ],
+      2175008768
+    ],
+    [
+      "rsi-task1-zero-api-1213/后续阶段/task1_zero_api_core.py",
+      "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_core.py",
+      [
+        2026,
+        12,
+        13,
+        7,
+        43,
+        10
+      ],
+      2175008768
+    ],
+    [
+      "rsi-task1-zero-api-1213/后续阶段/task1_zero_api_metrics.py",
+      "runtime/rsi-task1-zero-api-1213/后续阶段/task1_zero_api_metrics.py",
+      [
+        2026,
+        12,
+        13,
+        7,
+        43,
+        10
+      ],
+      2175008768
+    ],
+    [
+      "rsi-task2-sol-1209/assets.py",
+      "runtime/rsi-task2-sol-1209/assets.py",
+      [
+        2026,
+        12,
+        9,
+        11,
+        10,
+        18
+      ],
+      2172649472
+    ],
+    [
+      "rsi-task2-sol-1209/pi05-lock.json",
+      "runtime/rsi-task2-sol-1209/pi05-lock.json",
+      [
+        2026,
+        12,
+        9,
+        11,
+        10,
+        18
+      ],
+      2172649472
+    ],
+    [
+      "rsi-task2-sol-1209/runtime/headless-requirements.txt",
+      "runtime/rsi-task2-sol-1209/runtime/headless-requirements.txt",
+      [
+        2026,
+        12,
+        9,
+        11,
+        12,
+        18
+      ],
+      2172649472
+    ],
+    [
+      "rsi-task2-sol-1209/runtime/libero-config/config.yaml",
+      "runtime/rsi-task2-sol-1209/runtime/libero-config/config.yaml",
+      [
+        2026,
+        12,
+        9,
+        11,
+        13,
+        2
+      ],
+      2172649472
+    ]
+  ],
+  "config_zip_sha256": "8d60d793cd96def0e21c50524ac4f0a919ef9c5fd16d5f41d569064853761278"
+}

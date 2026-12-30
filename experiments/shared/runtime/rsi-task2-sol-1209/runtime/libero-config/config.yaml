@@ -1,0 +1,7 @@
+{
+  "benchmark_root": "/trisol/output/rsi-task2-sol-1209/assets/libero/libero/libero",
+  "bddl_files": "/trisol/output/rsi-task2-sol-1209/assets/libero/libero/libero/bddl_files",
+  "init_states": "/trisol/output/rsi-task2-sol-1209/assets/libero/libero/libero/init_files",
+  "assets": "/trisol/output/rsi-task2-sol-1209/assets/libero/libero/libero/assets",
+  "datasets": "/trisol/output/rsi-task2-sol-1209/assets"
+}
