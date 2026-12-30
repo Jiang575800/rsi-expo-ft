@@ -1,5 +1,7 @@
 # 独立动作种子的留出评估
 
+现归入 [C5](../C_expo_base/C5_online_rl/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 留出评估 · [`t5-holdout-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-holdout-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-holdout-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 28
@@ -15,9 +17,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`holdout.py`](../six_gpu/expo/holdout/holdout.py) | 划分初态、重载模型并执行评估 |
-| [`stage.py`](../six_gpu/expo/holdout/stage.py) | 准备评估程序及其运行目录 |
-| [`test_holdout.py`](../six_gpu/expo/holdout/test_holdout.py) | 检查评估协议和分片约束 |
+| [`holdout.py`](../C_expo_base/C5_online_rl/evaluation/28_独立动作种子/holdout.py) | 划分初态、重载模型并执行评估 |
+| [`stage.py`](../C_expo_base/C5_online_rl/evaluation/28_独立动作种子/stage.py) | 准备评估程序及其运行目录 |
+| [`test_holdout.py`](../C_expo_base/C5_online_rl/evaluation/28_独立动作种子/test_holdout.py) | 检查评估协议和分片约束 |
 
 ## 备注与比较限制
 

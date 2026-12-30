@@ -1,5 +1,7 @@
 # 三卡 C 组续训至 300 局
 
+现归入 [C5](../C_expo_base/C5_online_rl/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 续训 · [`t5-resume-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-resume-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-resume-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 29
@@ -16,16 +18,16 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`run300.py`](../history/任务5三卡续训300局-20261230/run300.py) | 检查原队列和三卡空闲状态并调度续训 |
-| [`disk300.py`](../history/任务5三卡续训300局-20261230/disk300.py) | 逐张量核对恢复状态并记录 E180R |
-| [`train300.py`](../history/任务5三卡续训300局-20261230/train300.py) | 扩展预算、训练循环与验收时点 |
-| [`prepare300.py`](../history/任务5三卡续训300局-20261230/prepare300.py) | 校验并复制原三卡断点 |
+| [`run300.py`](../C_expo_base/C5_online_rl/train/29_三卡续训/run300.py) | 检查原队列和三卡空闲状态并调度续训 |
+| [`disk300.py`](../C_expo_base/C5_online_rl/train/29_三卡续训/disk300.py) | 逐张量核对恢复状态并记录 E180R |
+| [`train300.py`](../C_expo_base/C5_online_rl/train/29_三卡续训/train300.py) | 扩展预算、训练循环与验收时点 |
+| [`prepare300.py`](../C_expo_base/C5_online_rl/train/29_三卡续训/prepare300.py) | 校验并复制原三卡断点 |
 
 ## 备注与比较限制
 
 - 原进程和磁盘恢复后的完整状态摘要不同。比较续训变化时应保留 E180R 作为独立起点。
 - 磁盘恢复入口是 run300.py，早期 queue300.py 调用的是另一套恢复检查。
-- 只使用三卡版的 `train180.py`。第 300 局是续训目标，判断实际进度需核对运行回执。
+- 只使用三卡版的 `train180.py`。第 300 局主评 27/30，同一权重更换环境和动作种子后附测 22/30。见 [C5 结果说明](../C_expo_base/C5_online_rl/results/结果说明.md)。
 
 ## 版本与依赖
 

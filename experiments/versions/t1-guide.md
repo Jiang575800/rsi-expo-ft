@@ -1,5 +1,7 @@
 # 单卡稀疏语言引导
 
+现归入 [A2](../A_online_guidance/A2_visual_teacher/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 采集 · [`t1-guide-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-guide-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-guide-v1.zip) · [全部实验](README.md)
 
 [在线引导](guidance.md) · 原编号 02
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`drive_run.py`](../history/在线引导单卡-20261221/drive_run.py) | 安排单卡对照批次 |
-| [`sparse.py`](../history/在线引导单卡-20261221/sparse.py) | 执行三组策略并核对介入计划 |
-| [`rsi_single.py`](../history/在线引导单卡-20261221/rsi_single.py) | 校验冻结权重与推理环境 |
-| [`analysis_run.py`](../history/在线引导单卡-20261221/analysis_run.py) | 按布局和种子汇总轨迹 |
+| [`drive_run.py`](../A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/drive_run.py) | 安排单卡对照批次 |
+| [`sparse.py`](../A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/sparse.py) | 执行三组策略并核对介入计划 |
+| [`rsi_single.py`](../A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/rsi_single.py) | 校验冻结权重与推理环境 |
+| [`analysis_run.py`](../A_online_guidance/A2_visual_teacher/evaluation/02_稀疏引导/analysis_run.py) | 按布局和种子汇总轨迹 |
 
 ## 备注与比较限制
 

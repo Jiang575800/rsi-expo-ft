@@ -49,11 +49,41 @@ def task5(output):
     print("三卡版训练与磁盘接续的模拟更新次数", counts)
 
 
+def check_exports(parent):
+    """逐版导出，检查入口、汇总表、配置模板和部署范围。使用虚构的站点编号。"""
+    index = json.loads((snapshot.ROOT / "snapshot.json").read_bytes())
+    template = json.loads((snapshot.ROOT / "site.example.json").read_bytes())
+    settings = parent / "sample.json"
+    settings.write_text(json.dumps({key: str(1000 + i) for i, key in enumerate(template)}))
+    for code in index["packages"]:
+        dest = parent / code
+        spec = snapshot.manifest(index, code)
+        run(snapshot.ROOT, "snapshot.py", "--experiment", code,
+            "--settings", str(settings), "--export", str(dest))
+        for name in spec["entrypoints"]:
+            if name.startswith("runtime/"):
+                name = "output/" + name.removeprefix("runtime/")
+            snapshot.check((dest / name).is_file(), f"{code} 缺导出入口 {name}")
+        for name, digest in spec["reports"].items():
+            if name.startswith("results/"):
+                snapshot.check(snapshot.sha((dest / code / name).read_bytes()) == digest, name)
+        for other in set(index["packages"]) - {code}:
+            snapshot.check(not (dest / other).exists(), f"{code} 意外收录 {other} 的结果")
+        snapshot.check((dest / "config.zip").is_file() == spec["task1"], code)
+        for target in spec["deploy"]:
+            snapshot.check((dest / "output" / target).is_file(), target)
+        for path in dest.rglob("*.py"):
+            content = path.read_bytes()
+            snapshot.check(not snapshot.MARKER.search(content), f"{code} 仍有站点占位符 {path}")
+            compile(content, path.name, "exec")
+
+
 def main():
     snapshot.check(__debug__, "请勿使用 -O 关闭断言")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve() / "export"
         run(snapshot.ROOT, "snapshot.py", "--export", str(root))
+        check_exports(root.parent)
         task5(root / "output")
         for folder, targets in [
             ("history/任务1每10步动态引导-20261229", ["test_dynamic", "test_review"]),

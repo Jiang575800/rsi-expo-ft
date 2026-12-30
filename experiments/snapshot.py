@@ -22,10 +22,46 @@ def check(condition, message):
         raise ValueError(message)
 
 
+def manifest(index, key):
+    item = index["packages"][key]
+    path = ROOT / item["path"] / "configs" / "experiment.json"
+    data = path.read_bytes()
+    check(sha(data) == item["sha256"], f"{key} 配置清单有变化")
+    spec = json.loads(data)
+    check(spec["id"] == key and spec["tag"] == item["tag"], f"{key} 版本不符")
+    check(spec["baseline"] == index["baseline"], f"{key} 基座不符")
+    for name, expected in spec["reports"].items():
+        data = (ROOT / item["path"] / name).read_bytes()
+        check(sha(data) == expected, f"{key} 文档或结果有变化 {name}")
+    return spec
+
+
+def select(index, key):
+    spec = manifest(index, key)
+    files = {k: index["files"][k] for k in spec["sources"]}
+    paths = {k: index["storage"][k] for k in files if not k.startswith("../")}
+    task5 = {k: index["task5"][k] for k in spec["deploy"]}
+    task1 = index["task1"] if spec["task1"] else []
+    for name in list(task5.values()) + [r[1] for r in task1] + spec["entrypoints"]:
+        check(name in files, f"{key} 缺少依赖 {name}")
+    check(len(set(paths.values())) == len(paths), f"{key} 源文件路径冲突")
+    return dict(baseline=index["baseline"], packages={key: index["packages"][key]},
+                files=files, storage=paths, task5=task5, task1=task1,
+                config_zip_sha256=index["config_zip_sha256"] if task1 else None)
+
+
+def validate(index, key=None):
+    if key:
+        return select(index, key)
+    for code in index["packages"]:
+        select(index, code)
+    return index
+
+
 def load_sources(index):
     files = {}
     for name, expected in index["files"].items():
-        path = (ROOT / name).resolve()
+        path = (ROOT / index["storage"].get(name, name)).resolve()
         check(path.is_relative_to(REPO) and path.is_file(), f"无效源文件 {name}")
         data = path.read_bytes()
         check(sha(data) == expected, f"文件与快照不一致 {name}")
@@ -88,8 +124,11 @@ def check_bundles(files):
 def configure(files, settings):
     values = json.loads(settings.read_text(encoding="utf-8"))
     markers = {k.decode() for b in files.values() for k in MARKER.findall(b)}
-    check(isinstance(values, dict) and set(values) == markers, "配置项与站点模板不符")
-    for key, value in values.items():
+    template = set(json.loads((ROOT / "site.example.json").read_bytes()))
+    check(isinstance(values, dict) and set(values) in (markers, template)
+          and markers <= set(values), "配置项与站点模板不符")
+    for key in markers:
+        value = values[key]
         check(isinstance(value, str) and re.fullmatch(r"[\w.:-]+", value)
               and not MARKER.search(value.encode()), f"无效的站点标识 {key}")
         if key.startswith("JOB_"):
@@ -115,6 +154,11 @@ def export(dest, index, files, config):
         with path.open("xb") as stream:
             stream.write(data)
 
+    for key, item in index["packages"].items():
+        spec = manifest(index, key)
+        for name in spec["reports"]:
+            if name.startswith("results/"):
+                save(key + "/" + name, (ROOT / item["path"] / name).read_bytes())
     if config is not None:
         save("config.zip", config)
     for name, source in index["task5"].items():
@@ -128,12 +172,16 @@ def export(dest, index, files, config):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--experiment", type=str.upper, help="只检查或导出指定实验，如 B1")
     parser.add_argument("--export", type=Path, help="在仓库外新建目录，生成部署包和源码")
     parser.add_argument("--settings", type=Path, help="私有站点标识配置，仅在导出时读取")
     args = parser.parse_args()
     if args.settings and not args.export:
         parser.error("--settings 需与 --export 一起使用")
     index = json.loads((ROOT / "snapshot.json").read_bytes())
+    if args.experiment and args.experiment not in index["packages"]:
+        parser.error("可选实验 " + ", ".join(index["packages"]))
+    index = validate(index, args.experiment)
     files = load_sources(index)
     check_bundles(files)
     config = None

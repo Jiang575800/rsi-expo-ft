@@ -1,5 +1,7 @@
 # 事后重标注扩样
 
+现归入 [B1](../B_language_relabel/B1_fixed_replay/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 扩样 · [`t1-scale-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-scale-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-scale-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 06
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`scale.py`](../history/任务1事后重标注-20261224/relabel1227/scale.py) | 组织扩样训练和评测 |
-| [`protocol.py`](../history/任务1事后重标注-20261224/relabel1227/protocol.py) | 固定轨迹准入、配额和选窗规则 |
-| [`harvest.py`](../history/任务1事后重标注-20261224/relabel1227/harvest.py) | 按初态分层采集并抽样 |
-| [`report.py`](../history/任务1事后重标注-20261224/relabel1227/report.py) | 验收完整配对并比较样本量效应 |
+| [`scale.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/relabel1227/scale.py) | 组织扩样训练和评测 |
+| [`protocol.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/relabel1227/protocol.py) | 固定轨迹准入、配额和选窗规则 |
+| [`harvest.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/relabel1227/harvest.py) | 按初态分层采集并抽样 |
+| [`report.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/relabel1227/report.py) | 验收完整配对并比较样本量效应 |
 
 ## 备注与比较限制
 

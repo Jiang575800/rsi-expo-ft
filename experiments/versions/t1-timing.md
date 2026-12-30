@@ -1,5 +1,7 @@
 # 关屉后的介入时机
 
+现归入 [A1](../A_online_guidance/A1_guidance_effect/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 对照 · [`t1-timing-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-timing-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-timing-v1.zip) · [全部实验](README.md)
 
 [在线引导](guidance.md) · 原编号 03
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`timing_run.py`](../history/在线引导单卡-20261221/timing_run.py) | 定义切点与触发条件 |
-| [`timing_branch.py`](../history/在线引导单卡-20261221/timing_branch.py) | 复演相同前缀并执行分支 |
-| [`timing_prefix.py`](../history/在线引导单卡-20261221/timing_prefix.py) | 检查更换动作噪声的影响 |
-| [`timing_report.py`](../history/在线引导单卡-20261221/timing_report.py) | 按完整布局批次复算 |
+| [`timing_run.py`](../A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_run.py) | 定义切点与触发条件 |
+| [`timing_branch.py`](../A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_branch.py) | 复演相同前缀并执行分支 |
+| [`timing_prefix.py`](../A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_prefix.py) | 检查更换动作噪声的影响 |
+| [`timing_report.py`](../A_online_guidance/A1_guidance_effect/evaluation/03_时机筛查/timing_report.py) | 按完整布局批次复算 |
 
 ## 备注与比较限制
 

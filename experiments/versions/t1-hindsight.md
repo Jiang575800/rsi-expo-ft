@@ -1,5 +1,7 @@
 # 事后语言重标注先导
 
+现归入 [B1](../B_language_relabel/B1_fixed_replay/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 微调 · [`t1-hindsight-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-hindsight-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-hindsight-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 05
@@ -17,9 +19,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`pilot.py`](../history/任务1事后重标注-20261224/pilot.py) | 复演轨迹并训练三组模型 |
-| [`audit.py`](../history/任务1事后重标注-20261224/audit.py) | 回溯任务阶段并提取窗口 |
-| [`compare.py`](../history/任务1事后重标注-20261224/compare.py) | 核对评测条件和逐局差异 |
+| [`pilot.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/pilot.py) | 复演轨迹并训练三组模型 |
+| [`audit.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/audit.py) | 回溯任务阶段并提取窗口 |
+| [`compare.py`](../B_language_relabel/B1_fixed_replay/train/语言重标注/compare.py) | 核对评测条件和逐局差异 |
 
 ## 备注与比较限制
 

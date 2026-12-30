@@ -1,5 +1,7 @@
 # FORCE 候选动作重标
 
+现归入 [C3](../C_expo_base/C3_q_relabel/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 动作重标 · [`t5-force-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-force-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-force-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 23
@@ -16,10 +18,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`ftrain.py`](../history/任务5FORCE-20261218/ftrain.py) | 加载固定池并执行各组训练 |
-| [`fcandidate.py`](../history/任务5FORCE-20261218/fcandidate.py) | 生成和核验同状态候选 |
-| [`floss.py`](../history/任务5FORCE-20261218/floss.py) | 构造替换标签及逐动作损失 |
-| [`fbranch.py`](../history/任务5FORCE-20261218/fbranch.py) | 在环境中比较候选动作分支 |
+| [`ftrain.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/ftrain.py) | 加载固定池并执行各组训练 |
+| [`fcandidate.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/fcandidate.py) | 生成和核验同状态候选 |
+| [`floss.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/floss.py) | 构造替换标签及逐动作损失 |
+| [`fbranch.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/fbranch.py) | 在环境中比较候选动作分支 |
 
 ## 备注与比较限制
 

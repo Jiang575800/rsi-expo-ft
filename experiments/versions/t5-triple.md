@@ -1,5 +1,7 @@
 # 三卡 C 组在线训练 180 局
 
+现归入 [C5](../C_expo_base/C5_online_rl/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 在线训练 · [`t5-triple-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-triple-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-triple-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 27
@@ -16,10 +18,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`train180.py`](../six_gpu/expo/three/train180.py) | 生成三卡训练循环和评估逻辑 |
-| [`queue180.py`](../six_gpu/expo/three/queue180.py) | 检查设备并调度 C 组 |
-| [`accept180.py`](../six_gpu/expo/three/accept180.py) | 核对训练与终测记录 |
-| [`qentry117.py`](../runtime/rsi-task5-q72-1217/qentry117.py) | 提供采样、更新和状态核验函数 |
+| [`train180.py`](../C_expo_base/C5_online_rl/train/27_三卡训练/train180.py) | 生成三卡训练循环和评估逻辑 |
+| [`queue180.py`](../C_expo_base/C5_online_rl/train/27_三卡训练/queue180.py) | 检查设备并调度 C 组 |
+| [`accept180.py`](../C_expo_base/C5_online_rl/train/27_三卡训练/accept180.py) | 核对训练与终测记录 |
+| [`qentry117.py`](../shared/runtime/rsi-task5-q72-1217/qentry117.py) | 提供采样、更新和状态核验函数 |
 
 ## 备注与比较限制
 

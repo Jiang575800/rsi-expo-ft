@@ -1,5 +1,7 @@
 # 阶段切换的跨任务检验
 
+现归入 [A1](../A_online_guidance/A1_guidance_effect/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 跨任务 · [`t1-stage-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-stage-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-stage-v1.zip) · [全部实验](README.md)
 
 [在线引导](guidance.md) · 原编号 04
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`stage_run.py`](../history/在线引导单卡-20261221/stage_run.py) | 设置各任务判据和配对分支 |
-| [`stage_model.py`](../history/在线引导单卡-20261221/stage_model.py) | 校验模型、任务菜单和步数上限 |
-| [`stage_worker.py`](../history/在线引导单卡-20261221/stage_worker.py) | 验收同种子复演并启动单任务批次 |
-| [`stage_report.py`](../history/在线引导单卡-20261221/stage_report.py) | 分任务汇总完成情况 |
+| [`stage_run.py`](../A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_run.py) | 设置各任务判据和配对分支 |
+| [`stage_model.py`](../A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_model.py) | 校验模型、任务菜单和步数上限 |
+| [`stage_worker.py`](../A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_worker.py) | 验收同种子复演并启动单任务批次 |
+| [`stage_report.py`](../A_online_guidance/A1_guidance_effect/evaluation/04_跨任务复验/stage_report.py) | 分任务汇总完成情况 |
 
 ## 备注与比较限制
 

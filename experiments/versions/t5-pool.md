@@ -1,5 +1,7 @@
 # 固定回放池的采样分布对照
 
+现归入 [C1](../C_expo_base/C1_replay_bc/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 采样对照 · [`t5-pool-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-pool-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-pool-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 21
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`controller.py`](../history/任务5固定池-20261216/controller.py) | 调度固定池各训练组 |
-| [`plan.py`](../history/任务5固定池-20261216/plan.py) | 分割轨迹并配平初态和动作阶段 |
-| [`fixed_bc.py`](../history/任务5固定池-20261216/fixed_bc.py) | 按固定起点训练行为克隆策略 |
-| [`masked_bc.py`](../history/任务5固定池-20261216/masked_bc.py) | 运行逐动作损失屏蔽对照 |
+| [`controller.py`](../C_expo_base/C1_replay_bc/train/21_固定池/controller.py) | 调度固定池各训练组 |
+| [`plan.py`](../C_expo_base/C1_replay_bc/train/21_固定池/plan.py) | 分割轨迹并配平初态和动作阶段 |
+| [`fixed_bc.py`](../C_expo_base/C1_replay_bc/train/21_固定池/fixed_bc.py) | 按固定起点训练行为克隆策略 |
+| [`masked_bc.py`](../C_expo_base/C1_replay_bc/train/21_固定池/masked_bc.py) | 运行逐动作损失屏蔽对照 |
 
 ## 备注与比较限制
 

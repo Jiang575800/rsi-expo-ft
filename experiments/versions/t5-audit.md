@@ -1,5 +1,7 @@
 # 双关基线与冻结策略对照审计
 
+[C1](../C_expo_base/C1_replay_bc/README.md) · 数据审计
+
 任务 5 · 布丁入屉并关屉 · 审计 · [`t5-audit-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-audit-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-audit-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 16
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`复算双关.py`](../history/任务5双关审计-20261214/复算双关.py) | 比较训练过程和留出初态 |
-| [`重建抽样.py`](../history/任务5双关审计-20261214/重建抽样.py) | 重建回放起点与采样次数 |
-| [`复演成功轨迹.py`](../history/任务5双关审计-20261214/复演成功轨迹.py) | 逐步核对原动作和本体状态 |
-| [`固定回放对照.py`](../history/任务5双关审计-20261214/固定回放对照.py) | 生成后续离线对照索引 |
+| [`复算双关.py`](../C_expo_base/C1_replay_bc/analysis/16_历史审计/复算双关.py) | 比较训练过程和留出初态 |
+| [`重建抽样.py`](../C_expo_base/C1_replay_bc/analysis/16_历史审计/重建抽样.py) | 重建回放起点与采样次数 |
+| [`复演成功轨迹.py`](../C_expo_base/C1_replay_bc/analysis/16_历史审计/复演成功轨迹.py) | 逐步核对原动作和本体状态 |
+| [`固定回放对照.py`](../C_expo_base/C1_replay_bc/analysis/16_历史审计/固定回放对照.py) | 生成后续离线对照索引 |
 
 ## 备注与比较限制
 

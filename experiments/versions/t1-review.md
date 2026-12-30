@@ -1,5 +1,7 @@
 # 停滞现场复判
 
+现归入 [A1](../A_online_guidance/A1_guidance_effect/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 复判 · [`t1-review-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-review-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-review-v1.zip) · [全部实验](README.md)
 
 [在线引导](guidance.md) · 原编号 01
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`pair_audit.py`](../history/在线引导复核-20261220/pair_audit.py) | 核对已有配对轨迹 |
-| [`复用审计.py`](../history/停滞现场复判-20261220/复用审计.py) | 检查现场来源与复用条件 |
-| [`panel.py`](../history/在线引导复核-20261220/panel.py) | 在固定候选上复核视觉选令 |
-| [`复判复算.py`](../history/在线引导复判-20261221/复判复算.py) | 按人工复判匹配历史分支 |
+| [`pair_audit.py`](../A_online_guidance/A1_guidance_effect/analysis/01_复核/pair_audit.py) | 核对已有配对轨迹 |
+| [`复用审计.py`](../A_online_guidance/A1_guidance_effect/analysis/01_停滞现场/复用审计.py) | 检查现场来源与复用条件 |
+| [`panel.py`](../A_online_guidance/A1_guidance_effect/analysis/01_复核/panel.py) | 在固定候选上复核视觉选令 |
+| [`复判复算.py`](../A_online_guidance/A1_guidance_effect/analysis/01_复判/复判复算.py) | 按人工复判匹配历史分支 |
 
 ## 备注与比较限制
 

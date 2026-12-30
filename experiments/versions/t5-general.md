@@ -1,5 +1,7 @@
 # EXPO 基座的长短目标对照
 
+[C4](../archive/README.md) · 暂停
+
 任务 5 · 布丁入屉并关屉 · 泛化评估 · [`t5-general-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-general-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-general-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 24
@@ -16,10 +18,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`queue5.py`](../history/EXPO基座泛化-20261226/queue5.py) | 调度长短目标的预热、训练与评估 |
-| [`prepare5.py`](../history/EXPO基座泛化-20261226/prepare5.py) | 根据仿真状态切分原示范 |
-| [`learner_patch.py`](../history/EXPO基座泛化-20261226/learner_patch.py) | 配置三种 VLA 更新方式 |
-| [`audit5.py`](../history/EXPO基座泛化-20261226/audit5.py) | 核验终止判据和评估配对 |
+| [`queue5.py`](../archive/C4_长短目标/queue5.py) | 调度长短目标的预热、训练与评估 |
+| [`prepare5.py`](../archive/C4_长短目标/prepare5.py) | 根据仿真状态切分原示范 |
+| [`learner_patch.py`](../archive/C4_长短目标/learner_patch.py) | 配置三种 VLA 更新方式 |
+| [`audit5.py`](../archive/C4_长短目标/audit5.py) | 核验终止判据和评估配对 |
 
 ## 备注与比较限制
 

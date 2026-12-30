@@ -1,5 +1,7 @@
 # 冻结 Q 评分与监督筛选
 
+现归入 [C3](../C_expo_base/C3_q_relabel/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 筛选对照 · [`t5-q-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-q-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-q-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 22
@@ -16,10 +18,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`q72.py`](../history/任务5Q筛选-20261217/q72.py) | 按计划依次执行评分、筛选和训练 |
-| [`qscore.py`](../history/任务5Q筛选-20261217/qscore.py) | 计算冻结 Q 评分 |
-| [`qmask.py`](../history/任务5Q筛选-20261217/qmask.py) | 生成分层配平的动作权重 |
-| [`qtrain.py`](../history/任务5Q筛选-20261217/qtrain.py) | 运行固定池监督对照 |
+| [`q72.py`](../C_expo_base/C3_q_relabel/train/22_Q筛选/q72.py) | 按计划依次执行评分、筛选和训练 |
+| [`qscore.py`](../C_expo_base/C3_q_relabel/train/22_Q筛选/qscore.py) | 计算冻结 Q 评分 |
+| [`qmask.py`](../C_expo_base/C3_q_relabel/train/22_Q筛选/qmask.py) | 生成分层配平的动作权重 |
+| [`qtrain.py`](../C_expo_base/C3_q_relabel/train/22_Q筛选/qtrain.py) | 运行固定池监督对照 |
 
 ## 备注与比较限制
 

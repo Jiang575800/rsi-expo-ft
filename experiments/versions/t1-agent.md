@@ -1,5 +1,7 @@
 # 三阶段智能体与离线微调
 
+[B2](../B_language_relabel/B2_online_pipeline/README.md) · 离线试跑
+
 任务 1 · 关屉后把黑碗放到柜顶 · 微调 · [`t1-agent-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-agent-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-agent-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 08
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`agents.py`](../history/任务1三阶段Agent-20261228/agents.py) | 定义三个独立上下文和工具接口 |
-| [`live.py`](../history/任务1三阶段Agent-20261228/live.py) | 根据当前观测选令 |
-| [`label.py`](../history/任务1三阶段Agent-20261228/label.py) | 独立复核局后事件区间 |
-| [`learn.py`](../history/任务1三阶段Agent-20261228/learn.py) | 取窗、微调和撤教师评测 |
+| [`agents.py`](../B_language_relabel/B2_online_pipeline/train/08_离线试跑/agents.py) | 定义三个独立上下文和工具接口 |
+| [`live.py`](../B_language_relabel/B2_online_pipeline/train/08_离线试跑/live.py) | 根据当前观测选令 |
+| [`label.py`](../B_language_relabel/B2_online_pipeline/train/08_离线试跑/label.py) | 独立复核局后事件区间 |
+| [`learn.py`](../B_language_relabel/B2_online_pipeline/train/08_离线试跑/learn.py) | 取窗、微调和撤教师评测 |
 
 ## 备注与比较限制
 

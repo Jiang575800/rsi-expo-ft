@@ -1,5 +1,7 @@
 # 五张 RTX 5090 的三任务接续
 
+[工具](../tools/README.md) · 调度工具
+
 多任务 · 训练调度 · 调度 · [`multi-5090-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/multi-5090-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/multi-5090-v1.zip) · [全部实验](README.md)
 
 [通用调度](README.md) · 原编号 30
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`queue.py`](../history/5090三任务接续/queue.py) | 核验前置条件、筛选任务并调度阶段 |
-| [`prepare.py`](../history/5090三任务接续/prepare.py) | 准备并校验资源 |
-| [`libero90_task5.json`](../history/5090三任务接续/configs/libero90_task5.json) | 给出任务 5 的训练和评测配置 |
-| [`libero90_task5.json`](../history/5090三任务接续/menus/libero90_task5.json) | 给出任务 5 的候选子命令 |
+| [`queue.py`](../tools/5090三任务接续/queue.py) | 核验前置条件、筛选任务并调度阶段 |
+| [`prepare.py`](../tools/5090三任务接续/prepare.py) | 准备并校验资源 |
+| [`libero90_task5.json`](../tools/5090三任务接续/configs/libero90_task5.json) | 给出任务 5 的训练和评测配置 |
+| [`libero90_task5.json`](../tools/5090三任务接续/menus/libero90_task5.json) | 给出任务 5 的候选子命令 |
 
 ## 备注与比较限制
 

@@ -1,5 +1,7 @@
 # 固定回放的四组离线行为克隆
 
+现归入 [C1](../C_expo_base/C1_replay_bc/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 离线训练 · [`t5-bc-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-bc-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-bc-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 17
@@ -19,10 +21,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`run_queue.py`](../runtime/rsi-task5-offline-bc-1214/run_queue.py) | 依次调度四组并汇总评测 |
-| [`protocol.py`](../runtime/rsi-task5-offline-bc-1214/protocol.py) | 校验批次长度和组间替换位置 |
-| [`offline_bc.py`](../runtime/rsi-task5-offline-bc-1214/offline_bc.py) | 执行固定回放 LoRA 更新 |
-| [`复核.py`](../history/任务5离线BC四组复核-20261214/复核.py) | 按初态复算阶段差异 |
+| [`run_queue.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/run_queue.py) | 依次调度四组并汇总评测 |
+| [`protocol.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/protocol.py) | 校验批次长度和组间替换位置 |
+| [`offline_bc.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/offline_bc.py) | 执行固定回放 LoRA 更新 |
+| [`复核.py`](../C_expo_base/C1_replay_bc/analysis/17_四组复核/复核.py) | 按初态复算阶段差异 |
 
 ## 备注与比较限制
 

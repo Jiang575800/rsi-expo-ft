@@ -1,8 +1,10 @@
 # 种子 622 的组件交叉评估
 
+[B2](../B_language_relabel/B2_online_pipeline/README.md) · 附录诊断
+
 任务 1 · 关屉后把黑碗放到柜顶 · 交叉评估 · [`t1-swap-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-swap-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-swap-v1.zip) · [全部实验](README.md)
 
-[EXPO 基座](base.md) · 原编号 15
+[全链路联调](relabel.md) · 原编号 15
 
 诊断附录。只在 [12](t1-teacher.md) 的种子 622 上交换训练前后的组件，不引入新的学习方法。
 
@@ -17,9 +19,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`swap_proof.py`](../six_gpu/swap622/bundle/swap_proof.py) | 定义组件来源与布局配对 |
-| [`swap_restore.py`](../six_gpu/swap622/bundle/swap_restore.py) | 逐张量恢复训练后状态 |
-| [`cycle.py`](../six_gpu/swap622/bundle/cycle.py) | 执行整机闭环评测 |
+| [`swap_proof.py`](../B_language_relabel/B2_online_pipeline/analysis/15_交叉诊断/bundle/swap_proof.py) | 定义组件来源与布局配对 |
+| [`swap_restore.py`](../B_language_relabel/B2_online_pipeline/analysis/15_交叉诊断/bundle/swap_restore.py) | 逐张量恢复训练后状态 |
+| [`cycle.py`](../B_language_relabel/B2_online_pipeline/analysis/15_交叉诊断/bundle/cycle.py) | 执行整机闭环评测 |
 
 ## 备注与比较限制
 

@@ -1,5 +1,7 @@
 # 种子 621 同机初评
 
+[B2](../B_language_relabel/B2_online_pipeline/README.md) · 同机初评
+
 任务 1 · 关屉后把黑碗放到柜顶 · 初评 · [`t1-baseline-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-baseline-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-baseline-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 14
@@ -17,9 +19,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`proof.py`](../six_gpu/same621/bundle/proof.py) | 核对同机模型和评测输入 |
-| [`run1.py`](../six_gpu/same621/bundle/run1.py) | 配置只评测的初始化流程 |
-| [`cycle.py`](../six_gpu/same621/bundle/cycle.py) | 执行撤教师闭环评测 |
+| [`proof.py`](../B_language_relabel/B2_online_pipeline/evaluation/14_同机初评/bundle/proof.py) | 核对同机模型和评测输入 |
+| [`run1.py`](../B_language_relabel/B2_online_pipeline/evaluation/14_同机初评/bundle/run1.py) | 配置只评测的初始化流程 |
+| [`cycle.py`](../B_language_relabel/B2_online_pipeline/evaluation/14_同机初评/bundle/cycle.py) | 执行撤教师闭环评测 |
 
 ## 备注与比较限制
 

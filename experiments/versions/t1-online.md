@@ -1,5 +1,7 @@
 # 单卡三阶段在线强化学习
 
+[B2](../B_language_relabel/B2_online_pipeline/README.md) · 在线试跑
+
 任务 1 · 关屉后把黑碗放到柜顶 · 在线训练 · [`t1-online-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-online-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-online-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 09
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`run1.py`](../history/任务1在线RL三阶段Agent-20261229/run1.py) | 初始化单卡学习器 |
-| [`cycle.py`](../history/任务1在线RL三阶段Agent-20261229/cycle.py) | 执行采集、轮末更新与留出评测 |
-| [`optimize.py`](../history/任务1在线RL三阶段Agent-20261229/optimize.py) | 联合更新模型并记录采样来源 |
-| [`rules.py`](../history/任务1在线RL三阶段Agent-20261229/rules.py) | 核验子目标动作区间 |
+| [`run1.py`](../B_language_relabel/B2_online_pipeline/train/09_在线试跑/run1.py) | 初始化单卡学习器 |
+| [`cycle.py`](../B_language_relabel/B2_online_pipeline/train/09_在线试跑/cycle.py) | 执行采集、轮末更新与留出评测 |
+| [`optimize.py`](../B_language_relabel/B2_online_pipeline/train/09_在线试跑/optimize.py) | 联合更新模型并记录采样来源 |
+| [`rules.py`](../B_language_relabel/B2_online_pipeline/train/09_在线试跑/rules.py) | 核验子目标动作区间 |
 
 ## 备注与比较限制
 

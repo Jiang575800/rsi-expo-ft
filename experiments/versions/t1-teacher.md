@@ -1,12 +1,14 @@
-# 动态教师与事后重标开关对照
+# 动态教师与事后重标注联调
 
-任务 1 · 关屉后把黑碗放到柜顶 · 训练对照 · [`t1-teacher-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-teacher-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-teacher-v1.zip) · [全部实验](README.md)
+[B2](../B_language_relabel/B2_online_pipeline/README.md) · 全链路联调
+
+任务 1 · 关屉后把黑碗放到柜顶 · 流程联调 · [`t1-teacher-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-teacher-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-teacher-v1.zip) · [全部实验](README.md)
 
 [事后语言重标注](relabel.md) · 原编号 12
 
 训练时两组都有在线教师。开启组额外学习核验过的子片段。训练前起点见 [14 同机初评](t1-baseline.md)，定位异常可查 [15 换件诊断](t1-swap.md)。
 
-**研究问题**　在线教师继续参与采集时，加入局后重标监督能否改善撤教师后的策略？
+**联调目标**　检查选令、局后审核、更新和撤教师评测能否跑通。各组的动作与回放随训练分化，不能据此判断重标注是否有效。单独验证请看 [B1](../B_language_relabel/B1_fixed_replay/README.md)。
 
 ## 实验设计
 
@@ -17,10 +19,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`run1.py`](../six_gpu/demo/bundle/run1.py) | 读取分支种子和重标开关 |
-| [`cycle.py`](../six_gpu/demo/bundle/cycle.py) | 采集轨迹并执行闭环评测 |
-| [`optimize.py`](../six_gpu/demo/bundle/optimize.py) | 组织监督窗口和联合更新 |
-| [`verify.py`](../six_gpu/demo/verify.py) | 核对回放、教师决定与评测配对 |
+| [`run1.py`](../B_language_relabel/B2_online_pipeline/train/12_动态联调/bundle/run1.py) | 读取分支种子和重标开关 |
+| [`cycle.py`](../B_language_relabel/B2_online_pipeline/train/12_动态联调/bundle/cycle.py) | 采集轨迹并执行闭环评测 |
+| [`optimize.py`](../B_language_relabel/B2_online_pipeline/train/12_动态联调/bundle/optimize.py) | 组织监督窗口和联合更新 |
+| [`verify.py`](../B_language_relabel/B2_online_pipeline/train/12_动态联调/verify.py) | 核对回放、教师决定与评测配对 |
 
 ## 备注与比较限制
 

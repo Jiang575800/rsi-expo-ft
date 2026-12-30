@@ -1,5 +1,7 @@
 # 成功轨迹的 Q 引导动作重标
 
+[C3](../C_expo_base/C3_q_relabel/README.md) · 更换动作标签
+
 任务 1 · 关屉后把黑碗放到柜顶 · 离线微调 · [`t1-q-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-q-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-q-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 13
@@ -18,9 +20,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`engine.py`](../six_gpu/qstudy/bundle/engine.py) | 加载训练后状态并执行离线微调 |
-| [`study.py`](../six_gpu/qstudy/bundle/study.py) | 核验成功窗口并定义候选筛选规则 |
-| [`run1.py`](../six_gpu/qstudy/bundle/run1.py) | 初始化独立离线分支 |
+| [`engine.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/engine.py) | 加载训练后状态并执行离线微调 |
+| [`study.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/study.py) | 核验成功窗口并定义候选筛选规则 |
+| [`run1.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/run1.py) | 初始化独立离线分支 |
 
 ## 备注与比较限制
 

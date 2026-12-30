@@ -1,5 +1,7 @@
 # 单块五步跳过复演
 
+现归入 [C2](../C_expo_base/C2_action_quality/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 开环复演 · [`t5-skip-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-skip-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-skip-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 19
@@ -17,9 +19,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`五步跳过复演.py`](../history/任务5五步跳过复演-20261215/五步跳过复演.py) | 执行完整轨迹及独立跳步分支 |
-| [`复算动作暴露.py`](../history/任务5五步跳过复演-20261215/复算动作暴露.py) | 统计受影响的监督位置 |
-| [`筛查优先级.py`](../history/任务5五步跳过复演-20261215/筛查优先级.py) | 生成同局对照候选 |
+| [`五步跳过复演.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/五步跳过复演.py) | 执行完整轨迹及独立跳步分支 |
+| [`复算动作暴露.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/复算动作暴露.py) | 统计受影响的监督位置 |
+| [`筛查优先级.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/筛查优先级.py) | 生成同局对照候选 |
 
 ## 备注与比较限制
 

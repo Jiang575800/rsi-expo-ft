@@ -1,5 +1,7 @@
 # 双卡在线强化学习旧版
 
+[C5](../C_expo_base/C5_online_rl/README.md) · 历史对照
+
 任务 5 · 布丁入屉并关屉 · 在线训练 · [`t5-dual-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-dual-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-dual-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 26
@@ -15,9 +17,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`train180.py`](../history/任务5在线RL180局-20261229/train180.py) | 定义旧版训练和分阶段评估 |
-| [`queue180.py`](../history/任务5在线RL180局-20261229/queue180.py) | 按组串行调度双卡训练 |
-| [`accept180.py`](../history/任务5在线RL180局-20261229/accept180.py) | 核对训练计数、断点和评估记录 |
+| [`train180.py`](../C_expo_base/C5_online_rl/train/26_双卡历史对照/train180.py) | 定义旧版训练和分阶段评估 |
+| [`queue180.py`](../C_expo_base/C5_online_rl/train/26_双卡历史对照/queue180.py) | 按组串行调度双卡训练 |
+| [`accept180.py`](../C_expo_base/C5_online_rl/train/26_双卡历史对照/accept180.py) | 核对训练计数、断点和评估记录 |
 
 ## 备注与比较限制
 

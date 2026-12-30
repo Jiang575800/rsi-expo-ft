@@ -1,5 +1,7 @@
 # 同状态五步闭环分支
 
+现归入 [C2](../C_expo_base/C2_action_quality/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 闭环评估 · [`t5-branch-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-branch-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-branch-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 20
@@ -18,10 +20,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`branch.py`](../history/任务5同状态闭环分支-20261216/branch.py) | 运行配对闭环仿真 |
-| [`生成清单.py`](../history/任务5同状态闭环分支-20261216/生成清单.py) | 选出切点并登记指定复测位置 |
-| [`policy.py`](../history/任务5同状态闭环分支-20261216/policy.py) | 提供冻结策略推理 |
-| [`复核分支.py`](../history/任务5同状态闭环分支-20261216/复核分支.py) | 核验配对并汇总分阶段差值 |
+| [`branch.py`](../C_expo_base/C2_action_quality/evaluation/20_闭环分支/branch.py) | 运行配对闭环仿真 |
+| [`生成清单.py`](../C_expo_base/C2_action_quality/evaluation/20_闭环分支/生成清单.py) | 选出切点并登记指定复测位置 |
+| [`policy.py`](../C_expo_base/C2_action_quality/evaluation/20_闭环分支/policy.py) | 提供冻结策略推理 |
+| [`复核分支.py`](../C_expo_base/C2_action_quality/evaluation/20_闭环分支/复核分支.py) | 核验配对并汇总分阶段差值 |
 
 ## 备注与比较限制
 

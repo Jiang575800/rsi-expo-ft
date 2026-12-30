@@ -1,5 +1,7 @@
 # 动作重标与 Q 软蒸馏复核
 
+现归入 [C3](../C_expo_base/C3_q_relabel/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 复核 · [`t5-distill-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-distill-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-distill-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 25
@@ -15,8 +17,8 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`relabel_check.py`](../history/任务5动作重标与Q软蒸馏-20261229/relabel_check.py) | 复算候选策略、训练输入和配对差值 |
-| [`test_relabel.py`](../history/任务5动作重标与Q软蒸馏-20261229/test_relabel.py) | 验证概率计算及抽样约束 |
+| [`relabel_check.py`](../C_expo_base/C3_q_relabel/analysis/25_软蒸馏/relabel_check.py) | 复算候选策略、训练输入和配对差值 |
+| [`test_relabel.py`](../C_expo_base/C3_q_relabel/analysis/25_软蒸馏/test_relabel.py) | 验证概率计算及抽样约束 |
 
 ## 备注与比较限制
 

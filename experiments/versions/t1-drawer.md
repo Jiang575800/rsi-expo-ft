@@ -1,5 +1,7 @@
 # 逐次视觉判断关屉
 
+现归入 [A2](../A_online_guidance/A2_visual_teacher/README.md)。
+
 任务 1 · 关屉后把黑碗放到柜顶 · 采集 · [`t1-drawer-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t1-drawer-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t1-drawer-v1.zip) · [全部实验](README.md)
 
 [在线引导](guidance.md) · 原编号 07
@@ -15,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`schedule.py`](../history/任务1逐次关屉-20261226/schedule.py) | 串联补图、判断和分支评测 |
-| [`teacher.py`](../history/任务1逐次关屉-20261226/teacher.py) | 构造五帧问题并解析视觉判断 |
-| [`branches.py`](../history/任务1逐次关屉-20261226/branches.py) | 核对原前缀并续跑新切点 |
-| [`score.py`](../history/任务1逐次关屉-20261226/score.py) | 统计首切误差及任务成败 |
+| [`schedule.py`](../A_online_guidance/A2_visual_teacher/evaluation/07_视觉判断/schedule.py) | 串联补图、判断和分支评测 |
+| [`teacher.py`](../A_online_guidance/A2_visual_teacher/evaluation/07_视觉判断/teacher.py) | 构造五帧问题并解析视觉判断 |
+| [`branches.py`](../A_online_guidance/A2_visual_teacher/evaluation/07_视觉判断/branches.py) | 核对原前缀并续跑新切点 |
+| [`score.py`](../A_online_guidance/A2_visual_teacher/evaluation/07_视觉判断/score.py) | 统计首切误差及任务成败 |
 
 ## 备注与比较限制
 

@@ -1,5 +1,7 @@
 # 成功轨迹的分段动作质量
 
+现归入 [C2](../C_expo_base/C2_action_quality/README.md)。
+
 任务 5 · 布丁入屉并关屉 · 分析 · [`t5-quality-v1`](https://github.com/Jiang575800/rsi-expo-ft/tree/t5-quality-v1) · [下载源码 ZIP](https://github.com/Jiang575800/rsi-expo-ft/archive/refs/tags/t5-quality-v1.zip) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 18
@@ -16,8 +18,8 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`分段复算.py`](../history/任务5成功局动作质量-20261214/分段复算.py) | 划分运动阶段并检查阈值敏感性 |
-| [`复演布丁位置.py`](../history/任务5成功局动作质量-20261214/复演布丁位置.py) | 提取逐步位姿和夹爪观测 |
+| [`分段复算.py`](../C_expo_base/C2_action_quality/analysis/18_动作分段/分段复算.py) | 划分运动阶段并检查阈值敏感性 |
+| [`复演布丁位置.py`](../C_expo_base/C2_action_quality/analysis/18_动作分段/复演布丁位置.py) | 提取逐步位姿和夹爪观测 |
 
 ## 备注与比较限制
 
