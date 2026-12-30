@@ -1,0 +1,244 @@
+{
+  "allocation": [
+    0,
+    1
+  ],
+  "created": "2026-12-21T20:46:22+08:00",
+  "deployment": "eab521d45f139d78b53d8918846d2a450c5ce4e885b4476aff3548928c5eefc2",
+  "estimate": 134160,
+  "jobs": [
+    {
+      "name": "260_cross67_B_842",
+      "spec": {
+        "arm": "B",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_B_842/完成.json",
+        "native": true,
+        "requires": [
+          "214_cover50_T_742"
+        ],
+        "reserve": 8600,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 8550,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_U_842",
+      "spec": {
+        "arm": "U",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_U_842/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_B_842"
+        ],
+        "reserve": 18660,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 18600,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_D_842",
+      "spec": {
+        "arm": "D",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_D_842/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_U_842"
+        ],
+        "reserve": 18660,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 18600,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_T_842",
+      "spec": {
+        "arm": "T",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_T_842/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_D_842"
+        ],
+        "reserve": 18660,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 18600,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_M_842",
+      "spec": {
+        "arm": "M",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_M_842/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_T_842"
+        ],
+        "reserve": 8600,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 8550,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_E10_842",
+      "spec": {
+        "arm": "E10",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_E10_842/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_M_842"
+        ],
+        "reserve": 8600,
+        "script": "qfit67.py",
+        "seed": 842,
+        "timeout": 8550,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_B_942",
+      "spec": {
+        "arm": "B",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_B_942/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_E10_842"
+        ],
+        "reserve": 8600,
+        "script": "qfit67.py",
+        "seed": 942,
+        "timeout": 8550,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_U_942",
+      "spec": {
+        "arm": "U",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_U_942/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_B_942"
+        ],
+        "reserve": 18660,
+        "script": "qfit67.py",
+        "seed": 942,
+        "timeout": 18600,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_D_942",
+      "spec": {
+        "arm": "D",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_D_942/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_U_942"
+        ],
+        "reserve": 18660,
+        "script": "qfit67.py",
+        "seed": 942,
+        "timeout": 18600,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_T_942_gpu01",
+      "spec": {
+        "arm": "T",
+        "end": 260,
+        "estimate": 15360,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_T_942_gpu01/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_D_942"
+        ],
+        "reserve": 26290,
+        "script": "qfitpair.py",
+        "seed": 942,
+        "timeout": 26200,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_M_942_gpu01",
+      "spec": {
+        "arm": "M",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_M_942_gpu01/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_T_942_gpu01"
+        ],
+        "reserve": 12290,
+        "script": "qfitpair.py",
+        "seed": 942,
+        "timeout": 12200,
+        "tries": 1
+      }
+    },
+    {
+      "name": "260_cross67_E10_942_gpu01",
+      "spec": {
+        "arm": "E10",
+        "end": 260,
+        "estimate": 7000,
+        "expect": "/trisol/output/rsi-task5-force-1218/runs/260_cross67_E10_942_gpu01/完成.json",
+        "native": true,
+        "requires": [
+          "260_cross67_M_942_gpu01"
+        ],
+        "reserve": 12290,
+        "script": "qfitpair.py",
+        "seed": 942,
+        "timeout": 12200,
+        "tries": 1
+      }
+    }
+  ],
+  "original_matrix": "032acc35ceda75bc81f60c0132350db1d40237952042c14e8633a6f0a4590013",
+  "pins_pair": {
+    "rsi-task5-force-1218/cross67/pair/expo_ft/libero_driver.py": "0cc847e05f84c1310694b5a7df14bdfedd4bf598ebd35e3ba8bf7ca6f1004a51",
+    "rsi-task5-force-1218/cross67/pair/task.json": "68d9dd11f13cc06a37db0424a2118c79104ab2f63d886fe564914a23dbd37af3",
+    "rsi-task5-force-1218/cross67/pair/train_pi_robo.py": "2cac8233c8c60668e9a28d04e22eb0920281065acff179e51fb72de6d9a28d2c",
+    "rsi-task5-q72-1217/q72pair.py": "d2376a6b1ce64123663a93ea500e55bf0f7bff4041e7cf7cd5dff0aaf3cd9e31",
+    "rsi-task5-q72-1217/qfitpair.py": "df4efb8a9cfdbc7f210ec3ac466cdd41231be21907586b215dacdcb4b56dd7fc",
+    "rsi-task5-q72-1217/qplanpair.py": "b3dd6a95ca727e63d26b7e23a160082c0a9a106cb2713b68ec663b4a30884a94",
+    "rsi-task5-q72-1217/qreportpair.py": "ef3feb2af2b7d6043aa61d879343792f8afe8f8b0cb390937c64a8aff89b50f5",
+    "rsi-task5-q72-1217/qwatchpair.py": "1c410827c789f8fd7e76bb15131d0a6b488bd1bae5f52803cd1aae9e093c7537",
+    "rsi-task5-q72-1217/startpair.sh": "6edc93d99bbd621d5ee920adf3516fc27042ec4ee12e97b830de7694a9f60ae5"
+  },
+  "planner": "b3dd6a95ca727e63d26b7e23a160082c0a9a106cb2713b68ec663b4a30884a94",
+  "preflight": "826100da724a0f7318ab1710297c4fcec0aa124514e6ee5e67f424252e005f61",
+  "prior": "260_cross67_T_942",
+  "双卡剩余预留秒": 50870,
+  "预算秒": 163560
+}
