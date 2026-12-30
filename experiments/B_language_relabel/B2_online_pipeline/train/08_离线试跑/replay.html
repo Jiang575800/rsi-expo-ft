@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>任务 1 · 从视觉选令到撤教师评测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#17332e;background:#f4f6f4;font:15px/1.65 system-ui,"PingFang SC",sans-serif}
+main{max-width:1020px;margin:auto;padding:32px 20px 42px}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,34px);font-weight:620;letter-spacing:-.04em;margin-bottom:6px}h2{font-size:18px;margin-bottom:10px}
+header{margin-bottom:20px}small,.muted{font-size:13px;color:#526762}section{background:#fff;padding:22px;border:1px solid #dfe6e2;border-radius:14px;margin:16px 0}
+.head,.line,.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.caps{font-weight:650;color:#106651;font-size:12px;letter-spacing:.12em}
+.pick{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 18px}button{font:inherit;cursor:pointer;border:1px solid #ccdbd6;border-radius:8px;color:inherit;background:white;min-height:38px;padding:6px 12px}
+button:hover{background:#f0f6f3}button[aria-pressed=true]{background:#175847;color:white;border-color:#175847}
+.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px}
+img{display:block;width:100%;aspect-ratio:2/1;border-radius:6px;background:#f4f5f2}
+.line{font-size:13px;color:#526762;margin-top:4px}
+input[type=range]{width:100%;margin:13px 0 4px;accent-color:#166755}.strong{font-weight:650}
+#cmd{color:#0c6652;font-weight:600}#facts{margin:6px 0}#jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#jump button{font-size:13px;min-height:34px}#events>div{border-top:1px solid #e3e9e6;padding:10px 0}#events p{font-size:14px}
+.yes{color:#0a7258}.no{color:#994622}.table{overflow:auto}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;font-size:14px;padding:8px 12px 8px 0;border-bottom:1px solid #e7ece9}
+th{color:#526762;font-weight:500}.metric{font-size:24px;font-weight:650;color:#105e48}.tag{color:#526762;font-size:13px}
+@media(max-width:740px){.layout{grid-template-columns:1fr}main{padding:18px 12px}section{padding:15px}.pick button{padding:4px 9px}}
+</style>
+<main>
+<header><div class="caps">RSI　 /　 LIBERO-90　 /　 任务 1</div>
+<h1>先关好顶屉，再把黑碗放到柜顶</h1>
+<p class="muted" id="intro"></p></header>
+<section><h2>01　规划 Agent 拆分主命令</h2>
+<div id="main"></div><div id="plan"></div>
+</section>
+<section><div class="head"><h2>02　在线引导与事后复核</h2><span class="muted">训练初态 · 每 5 步一帧，另含终帧</span></div>
+<div class="pick" id="cases"></div>
+<div class="layout">
+<div>
+<img id="view" alt="左侧外部相机，右侧腕部相机">
+<div class="line"><span>外部相机</span><span>腕部相机</span></div>
+<input type="range" min="0" value="0" id="slider" aria-label="观测帧">
+<div class="row"><button id="play" type="button">播放</button><span id="step" class="strong"></span><span id="cmd"></span></div>
+<div id="facts" class="muted"></div><div id="jump"></div>
+</div>
+<div>
+<h2 id="status"></h2>
+<p id="switch"></p><p class="muted" id="pair"></p>
+<div id="events"></div>
+<p id="window" class="muted"></p><p class="muted" style="margin-top:10px">在线教师只看当前及过去的观测。第 110 步增加了本局第 1 步的参考图。仿真判据仅供事后核验。</p>
+</div>
+</div>
+</section>
+<section><h2>03　标签进入训练的记录</h2>
+<p id="train"></p><div class="table"><table><thead><tr><th>更新</th><th>关屉动作</th><th>放碗动作</th><th>主损失</th><th>辅助损失</th><th>总损失</th></tr></thead><tbody id="loss"></tbody></table></div></section>
+<section><h2>04　撤教师后，只听完整主命令</h2>
+<div class="metric" id="score"></div>
+<div class="table"><table><thead><tr><th>留出初态</th><th>混合 SFT</th><th>更新后</th><th>终局抽屉</th><th>黑碗上柜</th><th>教师调用</th></tr></thead><tbody id="eval"></tbody></table></div>
+<p class="muted" style="margin-top:12px">配对评测使用相同的初态与动作种子。终局两列均为更新后结果。两轮全程零切令，5 局不足以判断成功率变化。</p></section>
+<small>本页从本轮训练轨迹、模型调用记录与仿真回执生成。画面为在线引导采集记录。撤教师评测仅展示逐局数据。所有内容均可离线查看。</small>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('data').textContent),r=data.report,m=data.plan.menu;
+function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
+function row(id,values){let tr=el('tr','');for(const v of values)tr.append(el('td',v));$(id).append(tr)}
+const stats=r.agents.count;
+$('intro').textContent='本轮正式调用　规划 '+stats.planner+' 次　·　在线判断与复查 '+stats.guide+' 次　·　事后标注 '+stats.relabel+' 次';
+$('main').textContent=m.MAIN;
+$('plan').append(el('div','① '+m.CLOSE,'yes'),el('div','② '+m.PUT,'yes'));
+let active=0,timer=null;
+function pause(){
+ if(timer!==null)clearInterval(timer);
+ timer=null;$('play').textContent='播放'
+}
+function seek(i){$('slider').value=i;showFrame(i)}
+$('play').onclick=()=>{
+ if(timer!==null){pause();return}
+ const s=$('slider');
+ if(+s.value>=+s.max)seek(0);
+ $('play').textContent='暂停';
+ timer=setInterval(()=>{seek(+s.value+1);if(+s.value>=+s.max)pause()},240)
+};
+const options=[];
+function outcome(ok){return ok?'成功':'超时'}
+function showFrame(index){
+ const e=data.cases[active], f=e.frames[index], t=f.step;
+ $('view').src='data:image/jpeg;base64,'+f.image;
+ $('step').textContent='第 '+t+' / '+e.n+' 步';
+ $('cmd').textContent=t===0?'初始观测':('本步执行　'+(f.put?'PUT · 放碗':'MAIN · 主令'));
+ $('facts').textContent='仿真记录　'+(f.closed?'顶屉已关':'顶屉未关')+'　·　'+(f.placed?'碗已上柜':'碗未上柜');
+}
+function select(idx){
+ pause();
+ active=idx;
+ const e=data.cases[idx],a=e.audit;
+ options.forEach((o,j)=>o.setAttribute('aria-pressed',String(idx===j)));
+ $('status').textContent='引导后'+outcome(e.guided)+'　·　'+e.n+' 步';
+ $('switch').textContent=e.cut?'第 '+e.cut+' 步后切到 PUT，执行 '+e.put_steps+' 步后恢复主令。'+(e.stable_at_cut?'切换时已关稳。':'切换过早，当时顶屉还未关稳。'):'全程主令，未切换。';
+ $('pair').textContent='同初态主令对照'+outcome(e.base)+'。'+(e.stable?'首次关稳在第 '+e.stable+' 步。':'没有检测到连续 5 步关稳。');
+ $('events').replaceChildren();
+ for(const ev of a.events){
+  const line=el('div','');
+  line.append(el('b',ev.label+'　'+ev.start+' → '+ev.evidence+' 步','strong'),el('p','Agent 判断　'+ev.observation),
+   el('small','核验　'+ev.reason,ev.train?'yes':'no'));
+  $('events').append(line)
+ }
+ if(!a.events.length)$('events').append(el('p','Agent 未提交可用事件。'));
+ $('window').textContent='实际参与更新的不同动作窗　'+e.used+' 个';
+ $('slider').max=e.frames.length-1;
+ $('jump').replaceChildren();
+ function go(t){pause();let pos=e.frames.findIndex(f=>f.step>=t);if(pos<0)pos=e.frames.length-1;seek(pos)}
+ const points=[['开始',0],['决定切令',e.cut],['关稳',e.stable],['放碗指令结束',e.cut==null?null:e.cut+e.put_steps],['终局',e.n]].sort((a,b)=>a[1]-b[1]);
+ for(const [name,t] of points){if(t==null)continue;const b=el('button',name+' '+t);b.onclick=()=>go(t);$('jump').append(b)}
+ go(e.cut||e.n)
+}
+for(const [j,e] of data.cases.entries()){
+ const b=el('button','初态 '+e.init+' · '+outcome(e.guided));b.onclick=()=>select(j);options.push(b);$('cases').append(b)
+}
+$('slider').oninput=()=>{pause();showFrame(+$('slider').value)};
+select(data.cases.findIndex(c=>c.used>0));
+$('train').textContent='使用 '+r.sampled+' 个不同的 10 步动作窗。每次更新配 6 个专家窗和 2 个辅助窗，辅助权重 0.25。共 '+r.changed+' 个 LoRA 张量发生变化。';
+function nameWin(idx){const w=data.windows[idx];return '初态 '+w.init+' · '+w.first+'–'+w.last}
+for(const x of r.updates)row('loss',[x.step,...x.ids.map(nameWin),...[x.actor_main_loss,x.actor_sub_loss,x.actor_loss].map(v=>v.toFixed(4))]);
+$('score').textContent='更新前 '+r.counts.initial+'/5　→　更新后 '+r.counts.final+'/5';
+for(const [j,x] of r.evaluation.final.entries()){
+ const pre=r.evaluation.initial[j];
+ row('eval',[x.init,outcome(pre.success)+' · '+pre.steps+' 步',outcome(x.success)+' · '+x.steps+' 步',x.closed?'已关闭':'未关闭',x.placed?'是':'否',x.calls])
+}
+</script>
+</html>

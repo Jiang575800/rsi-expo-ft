@@ -1,0 +1,44 @@
+# 私人配置与临时目录
+.env
+.env.*
+*.local.json
+site.json
+ak.json
+*.pem
+*.key
+__pycache__/
+.pytest_cache/
+.DS_Store
+# 逐局记录、回放和模型
+*.log
+*.jsonl
+*.csv
+*.np[yz]
+*.pkl
+*.bin
+*.pt
+*.safetensors
+*.zip
+*.gz
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.pdf
+lora-*
+checkpoints/
+runs/
+evidence/
+weights/
+output/
+pipeline/
+*.lock
+**/回执/*
+!**/回执/manifest.json
+!**/回执/plan.json
+**/calls/
+
+# 仅允许已复核的版本摘要及 C5 公开曲线。
+!**/results/summary.csv
+!C_expo_base/C5_online_rl/results/训练与留出汇总.csv
+!C_expo_base/C5_online_rl/results/训练与评估.png

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>任务 1 · 训练与撤教师评测</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f6f3;color:#203632;margin:0;font:15px/1.65 system-ui,"PingFang SC",sans-serif}main{max-width:1120px;margin:auto;padding:36px 24px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,4vw,35px);line-height:1.35;letter-spacing:-.04em;margin:6px 0 10px}h2{font-size:19px;margin-bottom:9px}h3{font-size:16px;font-weight:600;margin-bottom:6px}
+small,.sub{color:#566b65;font-size:13px}.title{font-size:12px;font-weight:700;color:#126651;letter-spacing:.12em}
+section{background:white;border:1px solid #dfe6e2;border-radius:14px;margin:18px 0;padding:22px}
+.bar,.row,.buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bar{justify-content:space-between}.buttons{margin:10px 0 18px}
+button{background:white;color:inherit;border:1px solid #cddad6;border-radius:7px;padding:6px 11px;font:inherit;font-size:14px;min-height:36px;cursor:pointer}button:hover{background:#f1f6f5}button[aria-pressed=true],#play{background:#145d50;border-color:#145d50;color:white}
+button:focus-visible,input:focus-visible{outline:3px solid #7cbfaf}#play{min-width:74px}.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:25px}
+img{width:100%;height:auto;display:block;aspect-ratio:2/1;border-radius:8px;background:#f0f5f1}input{width:100%;accent-color:#146453;margin:12px 0}#time{font-weight:650;font-variant-numeric:tabular-nums}
+#events>div{margin-top:12px;padding-top:10px;border-top:1px solid #dee8e4}#events p{font-size:14px}
+.metrics{margin:20px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.metrics div{padding:10px 16px;border-left:3px solid #80b6a6}.metrics b{display:block;color:#175e50;font-size:23px}
+.good{color:#0b7059}.warn{color:#a1491d}
+.scroll{overflow-x:auto;margin:10px 0}table{width:100%;white-space:nowrap;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:8px 14px 8px 0;text-align:left;border-bottom:1px solid #e4ebe6}th{font-weight:500;color:#536b65}
+#scores{margin:8px 0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;font-variant-numeric:tabular-nums}
+#scores span{font-size:11px;background:#edf3f0;border-radius:4px;padding:4px 1px;text-align:center}#scores .win{color:white;background:#195f54;font-weight:600}
+#cmd{font-weight:600;color:#116450}#jump{margin-bottom:10px}.detail{background:#f5f8f6;padding:10px 14px;border-radius:7px}
+@media(max-width:800px){main{padding:20px 12px}.metrics{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr;gap:12px}section{padding:16px}.metrics div{padding:4px 10px}.buttons{gap:5px}button{padding:5px 8px}#scores span{font-size:10px}}
+</style></head>
+<body><main>
+<header><div class="title">RSI　 /　 LIBERO-90 　 /　 任务 1　　2026.12.29</div>
+<h1>机器人怎样从失败局里学习</h1>
+<p id="description"></p><div id="metrics" class="metrics"></div></header>
+<section>
+<div class="bar"><h2>01　从语言指令到动作选择</h2><span class="sub" id="call"></span></div>
+<p id="plan"></p><p class="sub">训练中按完整指令开始。第 100 步请教师判断，若仍保持主令，第 150 步可再判断一次。切换后给 50 步放碗提示，再恢复主令。</p>
+<div id="episodes" class="buttons"></div>
+<div class="grid">
+<div>
+<img id="view" alt="左侧外部相机，右侧腕部相机">
+<div class="bar sub"><span>外部相机</span><span>腕部相机</span></div>
+<input type="range" id="slider" value="0" min="0" aria-label="已执行步数对应的图像">
+<div class="bar"><button id="play">播放</button><span id="time"></span><span id="cmd"></span></div>
+<div id="facts" class="sub"></div><div id="jump" class="buttons"></div>
+<p id="decision" class="detail"></p>
+</div>
+<div>
+<h3 id="status"></h3><p class="sub" id="version"></p>
+<div id="events"></div>
+</div>
+</div>
+<details open><summary>查看当前动作块的 Q 评分</summary>
+<div id="scores"></div><p class="sub" id="choice"></p></details>
+</section>
+<section><h2>02　沿着动作片段查看每次更新</h2>
+<p id="training"></p><p class="sub">点击辅助样本即可回看对应训练局。表中步号是连续 10 步真实动作。每次更新只对专家主令窗和核准的子任务窗计算 VLA 监督损失。</p>
+<div class="scroll"><table><thead><tr><th>更新</th><th>局末</th><th>辅助样本 1</th><th>辅助样本 2</th><th>Q 平均损失</th><th>编辑器损失</th><th>主损失</th><th>辅助损失</th></tr></thead><tbody id="updates"></tbody></table></div>
+<p id="params" class="sub"></p>
+</section>
+<section><h2>03　撤掉教师，只给完整指令</h2>
+<p id="evalinfo"></p>
+<div class="scroll"><table><thead><tr><th>留出初态</th><th>VLA 更新前</th><th>VLA 更新后</th><th>EXPO 更新前</th><th>EXPO 更新后</th></tr></thead><tbody id="evaluations"></tbody></table></div>
+<p class="sub">同一初态和动作块使用相同的随机键。VLA 直接执行首候选，完整 EXPO 从 8 条原始和 8 条编辑动作中选优。这里只展示撤教师评测记录，上方画面均为训练时的真实观测。5 个留出初态仅用于流程核验。</p>
+</section>
+<small>本页嵌入原始双视角采集帧，每 5 步一帧，另含终帧。仿真状态用于事后核对，未传给在线或重标注 Agent。</small>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const data=JSON.parse(document.getElementById('data').textContent), s=data.summary, $=id=>document.getElementById(id)
+function el(tag,text,css=''){let n=document.createElement(tag);n.textContent=text;n.className=css;return n}
+function button(txt,fn){const b=el('button',txt);b.onclick=fn;return b}
+function table(id,arr){let tr=el('tr','');for(let v of arr){let td=el('td','');if(typeof v==='object')td.append(v);else td.textContent=v;tr.append(td)}$(id).append(tr)}
+const sum=o=>Object.values(o).reduce((a,b)=>a+b,0), t=s.teachers, steps=s.optimizers
+$('description').textContent='任务目标为先关闭顶层抽屉，再把黑碗放到柜顶。前 10 局预热，此后每局结束都更新策略并继续采集，最后关闭教师单独评测。'
+for(let [name,v] of [['训练回合',data.cases.length],['失败局片段采样',sum(s.failure_windows)+' 次'],['Q 更新',steps.critic+' 次'],['Editor 与 VLA','各 '+steps.actor+' 次']]){
+ let box=el('div','');box.append(el('small',name),el('b',v));$('metrics').append(box)}
+$('plan').textContent='规划 Agent　① '+data.plan.menu.CLOSE+'　② '+data.plan.menu.PUT
+$('call').textContent='实际调用　规划 '+t.planner+'　引导 '+t.guide+'　重标注 '+t.relabel
+let active=0,timer=null;
+function pause(){if(timer!==null)clearInterval(timer);timer=null;$('play').textContent='播放'}
+function seek(i){
+ const x=data.cases[active],f=x.frames[i],b=x.blocks[Math.max(0,i-1)]
+ $('slider').value=i;$('view').src='data:image/jpeg;base64,'+f.image
+ $('time').textContent='第 '+f.t+' / '+x.n+' 步'
+ $('facts').textContent='仿真状态　'+(f.closed?'顶屉已关':'顶屉未关')+'　·　'+(f.placed?'碗已上柜':'碗未上柜')
+ $('cmd').textContent=i===0?'初始观测':b.cmd==='PUT'?'PUT · 放碗':'MAIN · 主令'
+ $('scores').replaceChildren()
+ b.scores.forEach((q,j)=>$('scores').append(el('span',q.toFixed(3),j===b.idx?'win':'')))
+ $('choice').textContent='第 '+(b.t+1)+'–'+Math.min(x.n,b.t+5)+' 步使用 '+(b.idx>=8?'编辑':'原始')+'候选 '+(1+b.idx%8)+'。上排原始，下排编辑，深色为实际选择。按未舍入分数比较。'
+}
+function go(t){pause();const frames=data.cases[active].frames;let i=frames.findIndex(f=>f.t>=t);seek(i<0?frames.length-1:i)}
+const tabs=[]
+function select(idx,target){
+ pause();active=idx
+ const x=data.cases[idx]
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===idx)))
+ $('status').textContent='第 '+x.e+' 局 · 初态 '+x.i+' · '+(x.success?'成功':'超时')
+ $('version').textContent=(x.e<=10?'预热':('采集前已更新 '+x.version+' 次'))+'　·　执行了 '+x.edited+'/'+x.blocks.length+' 个编辑动作块'
+ $('decision').textContent=x.decisions.map(d=>'第 '+d.t+' 步后选 '+d.choice+'。'+d.observation).join(' ')+'  以上为在线教师的视觉判断。'
+ $('events').replaceChildren();$('jump').replaceChildren()
+ let points=[['开始',0],...x.decisions.map(d=>['选令',d.t]),['终局',x.n]]
+ for(const ev of x.audit.events){
+   const box=el('div',''), w=x.audit.windows.find(v=>v.label===ev.label&&ev.valid)
+   box.append(el('b','事后标注 '+ev.label+'　'+ev.start+' → '+ev.evidence+' 步'),el('p',ev.observation))
+   if(w){const uses=data.updates.filter(u=>u.ids.includes(w.id)).map(u=>u.u)
+    box.append(el('p','仿真通过 · 第 '+w.first+'–'+w.last+' 步入池','good'),
+      el('small',uses.length?'参与第 '+uses.join('、')+' 次更新':'已入池，本轮未抽到'))
+    points.push([w.label+' 证据',w.physical])
+   }else box.append(el('p','未入池 · '+ev.reason,'warn'))
+   $('events').append(box)
+ }
+ if(!x.audit.events.length)$('events').append(el('div','事后教师没有提交事件。'))
+ for(let [name,t] of points.sort((a,b)=>a[1]-b[1]))$('jump').append(button(name+' '+t,()=>go(t)))
+ $('slider').max=x.frames.length-1;go(target??x.cut??x.n)
+}
+for(const [i,x] of data.cases.entries()){
+ const b=button('第 '+x.e+' 局 '+(x.success?'✓':'×'),()=>select(i));tabs.push(b);$('episodes').append(b)}
+$('play').onclick=()=>{
+ if(timer!==null){pause();return}
+ if(+$('slider').value>=+$('slider').max)seek(0)
+ $('play').textContent='暂停'
+ timer=setInterval(()=>{seek(+$('slider').value+1);if(+$('slider').value>=+$('slider').max)pause()},240)
+}
+$('slider').oninput=()=>{pause();seek(+$('slider').value)}
+$('training').textContent='共使用 '+s.expert_bc+' 个主令专家窗和 '+sum(s.used)+' 个辅助窗（含重复抽样）。辅助权重 0.25，来自失败局的片段始终保留原始整局失败标记。'
+function sample(id){
+ const w=data.windows[id]
+ return button('局 '+w.e+(w.success?' 成功 ':' 失败 ')+w.label+' '+w.first+'–'+w.last,()=>{
+ select(w.e-1,w.first-1);$('episodes').scrollIntoView({block:'start'})})}
+for(const u of data.updates)table('updates',[u.u,u.ep,...u.ids.map(sample),...['mean_critic_loss','edit_actor_loss','actor_main_loss','actor_sub_loss'].map(k=>u.metrics[k].toFixed(5))])
+$('params').textContent=['critic','editor','vla'].map((k,i)=>['Q','Editor','LoRA'][i]+' 改变 '+s.changed[k]+'/'+s.totals[k]+' 个参数张量').join('　·　')
+$('evalinfo').textContent='前后共 20 局，教师调用 0，切换指令 0。'
+const cols=[['before','vla'],['after','vla'],['before','expo'],['after','expo']]
+for(let i=20;i<25;i++){
+ table('evaluations',[i,...cols.map(([phase,model])=>{
+ const x=data[phase].find(r=>r.i===i&&r.mode===model)
+ return el('span',x.success?'成功 · '+x.n+' 步':(x.closed?'超时 · 仅关屉':x.placed?'超时 · 仅上柜':'超时 · 均未完成'),x.success?'good':'warn')})])}
+table('evaluations',['成功局数',...cols.map(([p,m])=>s.scores[p][m]+'/5')])
+const first=Object.keys(s.failure_windows).map(k=>data.windows[k]).sort((x,y)=>x.e-y.e)[0]
+select(first.e-1,first.first-1)
+</script>
+</body></html>
