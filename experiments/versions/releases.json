@@ -19,9 +19,13 @@
     "tag": "C0-v1.0",
     "commit": "e96e6b51cdb68df35808095c95b18921064b1360"
   },
-  "C123": {
-    "tag": "C123-v1.0",
-    "commit": "0ad552e6ab81168fe9091201a12aa1c11ac7e6e8"
+  "C1": {
+    "tag": "C1-v2.0",
+    "commit": "de80e498e1c08104cf5d2453c103ef951f4c3f39"
+  },
+  "C2": {
+    "tag": "C2-v2.0",
+    "commit": "82f1d05cb357c8942efa766950b9251b5513bf76"
   },
   "C5": {
     "tag": "C5-v1.0",
