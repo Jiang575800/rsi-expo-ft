@@ -1,8 +1,8 @@
 # RSI 在 LIBERO 上的机器人学习实验
 
-这里主要研究两个任务。任务 1 要关好抽屉并把黑碗放上柜顶，任务 5 要把布丁放进抽屉并关好。A 研究执行时何时提醒机器人，B 研究事后怎样给动作配指令，C 研究基座该怎样生成和选择动作。
+[C0](experiments/C_expo_base/C0_libero5/README.md) 记录普通 EXPO 在 LIBERO-90 上的五项仿真复现。其余实验主要研究两个任务。任务 1 要关好抽屉并把黑碗放上柜顶，任务 5 要把布丁放进抽屉并关好。A 研究执行时何时提醒机器人，B 研究事后怎样给动作配指令，C 研究基座该怎样生成和选择动作。
 
-[第四版基座 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)　[运行与导出](experiments/README.md)　[旧编号对照](experiments/versions/README.md)　[六个研究版本](https://github.com/Jiang575800/rsi-expo-ft/releases)
+[第四版基座 `f868e44`](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base)　[运行与导出](experiments/README.md)　[旧编号对照](experiments/versions/README.md)　[七个研究版本](https://github.com/Jiang575800/rsi-expo-ft/releases)
 
 **重标注的独立证据请看 [B1](experiments/B_language_relabel/B1_fixed_replay/README.md)。** B2 仅记录在线选令、局末复核、联合更新和撤教师评测能否顺利衔接。训练后采到的轨迹也在变，联调结果不能证明或否定重标注模块的效果。
 
@@ -26,12 +26,13 @@
 
 ## [C　EXPO 基座调整](experiments/C_expo_base/README.md)
 
-C 路线分两个版本。**[C123](experiments/C_expo_base/C123.md) 研究 VLA 应该模仿哪些动作。[C5](experiments/C_expo_base/C5_online_rl/README.md) 冻结 VLA，单独研究在线训练。**
+C 路线分三个版本。**[C0](experiments/C_expo_base/C0_libero5/README.md) 复现论文中的普通 EXPO 基线。[C123](experiments/C_expo_base/C123.md) 研究 VLA 应该模仿哪些动作。[C5](experiments/C_expo_base/C5_online_rl/README.md) 冻结 VLA，单独研究在线训练。**
 
 [C1 发现现象](experiments/C_expo_base/C1_replay_bc/README.md) → [C2 检验一种解释](experiments/C_expo_base/C2_action_quality/README.md) → [C3 尝试改进监督](experiments/C_expo_base/C3_q_relabel/README.md)。C2 只测试执行时换动作的影响，尚未证实退化的原因。C3 直接改变训练标签，检验方法能否改善微调后的表现。
 
 | 实验 | 用途与结果 | 版本 |
 | --- | --- | --- |
+| [C0　LIBERO-90 五任务复现](experiments/C_expo_base/C0_libero5/README.md) | 369 局训练、140 局固定评估。29 和 28 已复测，60、79、2 仅初测。附各任务学习曲线与论文图 7 对照。 | [C0-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C0-v1.0) |
 | [C123　成功回放与 VLA 动作监督](experiments/C_expo_base/C123.md) | C1 发现混入成功回放后退化。C2 换掉五步动作未见明确净收益。C3 转向改变训练动作，任务 5 有改善，任务 1 未复现。 | [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) |
 | [C5　冻结 VLA 的在线训练与 300 局续训](experiments/C_expo_base/C5_online_rl/README.md) | 第 60 局为 9/30，第 300 局主评 27/30。同一权重更换评估种子后为 22/30。 | [C5-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C5-v1.0) |
 

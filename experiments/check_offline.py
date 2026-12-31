@@ -60,6 +60,12 @@ def check_exports(parent):
         spec = snapshot.manifest(index, code)
         run(snapshot.ROOT, "snapshot.py", "--experiment", code,
             "--settings", str(settings), "--export", str(dest))
+        if code == "C0":
+            run(dest / code, "train/run.py", "plan")
+            run(dest / code, "analysis/verify.py")
+            for name in spec["sources"]:
+                snapshot.check(snapshot.sha((dest / name).read_bytes()) == index["files"][name], name)
+            snapshot.check((dest / code / "README.md").is_file(), "缺少五任务说明")
         for name in spec["entrypoints"]:
             if name.startswith("runtime/"):
                 name = "output/" + name.removeprefix("runtime/")

@@ -2,7 +2,7 @@
 
 [返回三条路线](../../README.md)　[版本维护](../../docs/版本维护.md)　[历史清单](index.json)　[当前版本](releases.json)
 
-仓库使用 [V4](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base) 和[六个研究版本](https://github.com/Jiang575800/rsi-expo-ft/releases)。下表保留旧编号、配置和入口，点击研究版本即可下载。C1、C2、C3 共用 [C123](../C_expo_base/C123.md)，各自保留独立配置。B1 检验重标注效果，B2 仅记录全链路联调。
+仓库使用 [V4](https://github.com/Jiang575800/rsi-expo-ft/tree/v4-base) 和[七个研究版本](https://github.com/Jiang575800/rsi-expo-ft/releases)。[C0 五任务复现](../C_expo_base/C0_libero5/README.md) 沿用 LIBERO-90 的任务号，不占旧实验流水号。下表保留旧编号、配置和入口，点击研究版本即可下载。C1、C2、C3 共用 [C123](../C_expo_base/C123.md)，各自保留独立配置。B1 检验重标注效果，B2 仅记录全链路联调。
 
 旧 24 和 30 分别保存在主分支的归档区和工具区。旧 10、11 只用作构建依赖。需要核对升级前的两份绘图脚本时，可以查阅[整理前的任务 5 代码](https://github.com/Jiang575800/rsi-expo-ft/tree/6e0cf0e84fa10be767e02a3bd59e029af4671664/experiments/history/任务5三卡续训300局-20261230)。
 

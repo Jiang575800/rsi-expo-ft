@@ -57,8 +57,8 @@ def package(code):
                            f"基座文件变化 {path}，需显式处理依赖")
     marker = sorted({key.decode() for b in contents.values() for key in snapshot.MARKER.findall(b)})
     site = {k: "__RSI_" + k + "__" for k in marker}
-    if group:
-        overview = Path(group["readme"])
+    if group or spec.get("portable"):
+        overview = Path(group["readme"]) if group else Path(folder) / "README.md"
         prefix = "experiments/" + overview.parent.as_posix() + "/"
         header = (ROOT / overview).read_text(encoding="utf-8").replace("](./", "](" + prefix)
         header += "\n[上游项目说明](docs/EXPO-FT.md)　[导出说明](experiments/README.md)\n"

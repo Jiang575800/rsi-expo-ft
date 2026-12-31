@@ -15,6 +15,10 @@
     "tag": "B2-v1.0",
     "commit": "4167a1ab19d52bd1c8861af4593e3775d03a5ff9"
   },
+  "C0": {
+    "tag": "C0-v1.0",
+    "commit": "e96e6b51cdb68df35808095c95b18921064b1360"
+  },
   "C123": {
     "tag": "C123-v1.0",
     "commit": "0ad552e6ab81168fe9091201a12aa1c11ac7e6e8"

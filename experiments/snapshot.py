@@ -193,9 +193,15 @@ def export(dest, index, files, config):
 
     for key, item in index["packages"].items():
         spec = manifest(index, key)
+        folder = ROOT / item["path"]
+        if spec.get("portable"):
+            for name in spec["sources"]:
+                check(name.startswith(key + "/"), f"独立导出路径错误 {name}")
+                save(name, files[name])
+            save(key + "/configs/experiment.json", (folder / "configs/experiment.json").read_bytes())
         for name in spec["reports"]:
-            if name.startswith("results/"):
-                save(key + "/" + name, (ROOT / item["path"] / name).read_bytes())
+            if spec.get("portable") or name.startswith("results/"):
+                save(key + "/" + name, (folder / name).read_bytes())
     if config is not None:
         save("config.zip", config)
     for name, source in index["task5"].items():

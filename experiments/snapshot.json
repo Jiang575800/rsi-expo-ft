@@ -1878,7 +1878,23 @@
     "six_gpu/telemetry.py": "f60d7ff75320cce5a29b5b029be96aae13f4e642537b0a5ce36f7c1ddc0edbc5",
     "six_gpu/utilization.py": "27ed41d31c556149af6d8a776839d1c622ecac9122952d670bf359912d7cba92",
     "history/任务5三卡续训300局-20261230/逐初态对比.py": "bae7e6bec24a7a1eabc6686de4247d54bb96228ac9576fb747a90cdb79e49b8c",
-    "history/任务5三卡续训300局-20261230/核对断点.py": "63de23cc4f8109f56c8f91826a9d317f0eafdf65b5f4fc5cad50425d6c166c1c"
+    "history/任务5三卡续训300局-20261230/核对断点.py": "63de23cc4f8109f56c8f91826a9d317f0eafdf65b5f4fc5cad50425d6c166c1c",
+    "C0/analysis/curves.py": "81cfb765637c8be028858815f854f7a254c3445b9569010bb8f9de75f890cd4b",
+    "C0/analysis/extract.py": "fa61a466f2e95e0ec2840a588339311984079bf32bddfdb5b386a786d22cbbbe",
+    "C0/analysis/read_figure7.py": "9bbcc815c9fdd02179ff3b059318b0f766cbfe4b332f0bfa9dbbdb210f33f021",
+    "C0/analysis/verify.py": "b39bf85767a7641b4bd168c317a771c9650b35eb5ec7e5c49548d941bd1e80c1",
+    "C0/train/README.md": "f831506020a6e05b70caae382ad625421cfb3066b7547201bf458881f2bdbf13",
+    "C0/train/check.py": "f9869545345606517b04c8ed868d43b3c0e537a9fe64224aa9db5d433c69deb8",
+    "C0/train/compressed.py": "956e072bd3cecdd78ce33bfbfdc13c2631ffbfde98c6d914733665e942ab530d",
+    "C0/train/egl_bridge.py": "d1411e2782fb92464e6766d8b1da357c190a8bbc095d36d49266051b16d2b38f",
+    "C0/train/experiment.json": "9a450e889844c0a05af6cffbfd18b4ef053ba63de3a63bcca15ca99b8c0de271",
+    "C0/train/pi05-lock.json": "057573a4fa01d48befd1b49cefec39fbb7e411b53cfae474e969cab13b8a1353",
+    "C0/train/protocol.py": "04b6f3024304a4c9848b33c54863481d65336d50d1e6e9b28dad1265733f878d",
+    "C0/train/reproduce.py": "aedac7f516009abf94df350145ee236bf6eb1c588fbf775507a1ff6796ffce42",
+    "C0/train/requirements.txt": "4ebdc0af64fe8b3ee2cee2a17b13a9d892eda693b248d20417c2db747537dc6e",
+    "C0/train/rounds_egl.py": "7cca9d229c74a9790d675b477e9441c6ea6767507a25e8ad43d2d03da907de22",
+    "C0/train/run.py": "f7e86f305d09b8108a6bac4351d8d5624b41491b3504d3fe9217d38c92015bc0",
+    "C0/train/sources.json": "7ab3332c492b86043cb092c770ed5476563a9405a425451509f14ea2c31baf6e"
   },
   "storage": {
     "history/5090三任务接续/configs/libero90_task45.json": "tools/5090三任务接续/configs/libero90_task45.json",
@@ -2358,7 +2374,23 @@
     "six_gpu/telemetry.py": "tools/six_gpu/telemetry.py",
     "six_gpu/utilization.py": "tools/six_gpu/utilization.py",
     "history/任务5三卡续训300局-20261230/逐初态对比.py": "C_expo_base/C5_online_rl/train/29_三卡续训/逐初态对比.py",
-    "history/任务5三卡续训300局-20261230/核对断点.py": "C_expo_base/C5_online_rl/train/29_三卡续训/核对断点.py"
+    "history/任务5三卡续训300局-20261230/核对断点.py": "C_expo_base/C5_online_rl/train/29_三卡续训/核对断点.py",
+    "C0/analysis/curves.py": "C_expo_base/C0_libero5/analysis/curves.py",
+    "C0/analysis/extract.py": "C_expo_base/C0_libero5/analysis/extract.py",
+    "C0/analysis/read_figure7.py": "C_expo_base/C0_libero5/analysis/read_figure7.py",
+    "C0/analysis/verify.py": "C_expo_base/C0_libero5/analysis/verify.py",
+    "C0/train/README.md": "C_expo_base/C0_libero5/train/README.md",
+    "C0/train/check.py": "C_expo_base/C0_libero5/train/check.py",
+    "C0/train/compressed.py": "C_expo_base/C0_libero5/train/compressed.py",
+    "C0/train/egl_bridge.py": "C_expo_base/C0_libero5/train/egl_bridge.py",
+    "C0/train/experiment.json": "C_expo_base/C0_libero5/train/experiment.json",
+    "C0/train/pi05-lock.json": "C_expo_base/C0_libero5/train/pi05-lock.json",
+    "C0/train/protocol.py": "C_expo_base/C0_libero5/train/protocol.py",
+    "C0/train/reproduce.py": "C_expo_base/C0_libero5/train/reproduce.py",
+    "C0/train/requirements.txt": "C_expo_base/C0_libero5/train/requirements.txt",
+    "C0/train/rounds_egl.py": "C_expo_base/C0_libero5/train/rounds_egl.py",
+    "C0/train/run.py": "C_expo_base/C0_libero5/train/run.py",
+    "C0/train/sources.json": "C_expo_base/C0_libero5/train/sources.json"
   },
   "packages": {
     "A1": {
@@ -2380,6 +2412,11 @@
       "path": "B_language_relabel/B2_online_pipeline",
       "tag": "B2-v1.0",
       "sha256": "5d20582203a5203a080e0554f94785b6b9b0502d7db7a663263344beec2af997"
+    },
+    "C0": {
+      "path": "C_expo_base/C0_libero5",
+      "tag": "C0-v1.0",
+      "sha256": "9c0fb1e13a2f948473f8ef91cdcedd632b2ecf571699f14da7191f9e525fb480"
     },
     "C1": {
       "path": "C_expo_base/C1_replay_bc",
