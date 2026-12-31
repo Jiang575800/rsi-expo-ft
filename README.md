@@ -1,465 +1,97 @@
-# EXPO-FT and Real-Time EXPO-FT
+# C2　在线学到的 Q 能挑出更好的动作吗？
 
-本分支包含 RSI 第四版 LIBERO 单任务实验。每个任务用自己的示范做 LoRA SFT，书房可复用第三版书房权重。正式采集使用原版 CPU 物理与控制、GPU 双相机。配置和启动命令见[第四版运行说明](scripts/libero_v4/运行说明.md)。
+[下载 C2-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C2-v2.0)　[对照 C1 的微调实验](https://github.com/Jiang575800/rsi-expo-ft/tree/C1-v2.0#readme)　[全部版本](https://github.com/Jiang575800/rsi-expo-ft#readme)
 
-Code for the papers *"EXPO-FT: Sample-Efficient Reinforcement Learning Finetuning for Vision-Language-Action Models"* and *"Reinforcement Learning for Real-Time Vision-Language-Action Policies"*.
+**部分早期检查点用 Q 选动作，比随机选还差。** 另一轮长训练中，目标 Q 在部分阶段能挑出更好的局部动作，但还不能稳定地用分数预测整局成败。能否把在线 Q 用作 VLA 的老师，仍需独立验证。
 
-EXPO-FT: **[Project Website](https://pd-perry.github.io/expo-ft)** | **[arXiv](https://arxiv.org/abs/2605.25477)**
+任务为 LIBERO-90 任务 5，200 步内把布丁放入顶层抽屉并关好。VLA 提出动作，编辑器给出修改版本，Critic 对状态与动作估计价值 Q。即时 Q 来自当前网络，目标 Q 来自缓慢跟随更新的目标网络。二者可能共享变化中的视觉特征。这里按四个问题整理，**同一张表内也可能有不同训练轮次，只有同一轮的对照可以直接相减**。汇总表空白的种子表示原摘要未列出，不能假定与其他轮次相同。
 
-
-Real-Time EXPO-FT: **[Project Website](https://pd-perry.github.io/real-time-expo-ft)** | **[arXiv](https://arxiv.org/abs/2609.18207)**
-
-EXPO-FT is the original framework for sample-efficient RL finetuning for VLAs. Real-Time EXPO-FT finetunes real-time VLA policies for high-frequency control.
-
-To determine which is best for your task, use the following criteria:
-- If your forward pass time fits inside the control step or your environment is static, use [EXPO-FT](#running-expo-ft).
-- If your forward pass does not fit inside a control step and your task needs the policy to be reactive to changes in the environment, use [Real-Time EXPO-FT](#running-real-time-expo-ft).
-
-
-## Setup
-
-The repo has **two independent Python environments**:
-
-- **Server (learner)** — `.venv/` at the repo root, managed by `pyproject.toml` + `uv.lock`. Holds the modern jax / openpi / lerobot stack used for RL training.
-- **Client (actor)** — `client/.venv/`, managed by `client/pyproject.toml` + `client/uv.lock`. Holds DROID's older numpy / mujoco / opencv pins for the real-robot SDK.
-
-Both require **Python 3.11+** and [uv](https://docs.astral.sh/uv/getting-started/installation/):
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-### Clone the forks
-
-EXPO-FT and Real-Time EXPO-FT depend on two GitHub forks - OpenPI (used by the server) and DROID (used by the client). Clone **both before running `uv sync`**. uv installs them as editable local checkouts (see the `[tool.uv.sources]` blocks in `pyproject.toml` and `client/pyproject.toml`), so `uv sync` fails if they aren't present yet. OpenPI lives under `expo_ft/agents/vla/openpi` (used by both envs); DROID lives under `client/droid` (only the client venv needs it).
-
-
-**EXPO-FT**: [modified OpenPI](https://github.com/pd-perry/openpi/tree/expo_ft) and a [DROID fork](https://github.com/pd-perry/droid). 
-
-```bash
-# From the repo root.
-git clone -b expo_ft https://github.com/pd-perry/openpi.git expo_ft/agents/vla/openpi
-git clone https://github.com/pd-perry/droid.git client/droid
-```
-
-
-**Real-Time EXPO-FT**: [modified OpenPI](https://github.com/pd-perry/openpi/tree/real-time-expo-ft) on the `real-time-expo-ft` branch and a [DROID fork](https://github.com/pd-perry/droid). 
-
-```bash
-# From the repo root.
-git clone -b real-time-expo-ft https://github.com/pd-perry/openpi.git expo_ft/agents/vla/openpi
-git clone -b real-time-expo-ft https://github.com/pd-perry/droid.git client/droid
-```
-
-
-
-### Server (Learner)
-
-Installs all server dependencies — including the local `expo_ft/agents/vla/openpi` checkout (editable) — via uv:
-
-```bash
-# From the repo root.
-uv sync
-```
-
-### Client (Actor)
-
-Installs all client dependencies — including the local `client/droid` checkout (editable) — via uv. The client also installs `openpi-client` from the `expo_ft/agents/vla/openpi` checkout, so that fork must be cloned too (see [Clone the forks](#clone-the-forks)).
-
-System prerequisites (install **before** `uv sync`):
-
-- **ZED SDK** (only if you use ZED cameras). Install from [stereolabs.com](https://www.stereolabs.com/developers/release/) — provides the system libraries that `pyzed` loads at runtime.
-- **Spacemouse HID access** — see the [PySpaceMouse troubleshooting guide](https://github.com/JakubAndrysek/PySpaceMouse/blob/master/troubleshooting.md) for platform-specific setup. On Linux, you need a udev rule.
-
-Install:
-
-```bash
-# From the repo root.
-# 1. Install client dependencies into ./client/.venv.
-cd client && uv sync && cd ..
-
-# 2. (Optional) Install pyzed if you use a ZED camera. Must be a separate step
-#    because the pyzed wheel's numpy>=2.0 metadata over-constrains a binary
-#    that actually works against numpy 1.x, so we bypass uv's resolver.
-bash client/install_pyzed.sh
-```
-
-## Overview and Code Structure
-
-The system uses a **server-client architecture**: the **server (learner)** runs RL training with the VLA policy, while the **client (actor)** runs the DROID real-robot rollout environment and communicates over WebSocket.
-
-```
-train_pi_robo.py                # Server: synchronous RL finetuning loop
-train_pi_robo_async.py          # Server: asynchronous RL finetuning loop (sampler + updater on separate GPUs)
-train_offline_rtc.py            # Server: RTC-SFT base policy (action-prefix conditioning) for Real-Time EXPO-FT
-eval_droid_policy.py            # Server: standalone policy evaluation
-
-client/
-  run_client.py                 # Client: environment rollout server (WebSocket)
-  collect_data.py               # Client: demonstration data collection (spacemouse)
-  envs/                         # Environment wrappers (DROID real robot)
-  real_utils/                   # Success detectors, spacemouse, visualization
-
-configs/
-  task/                         # Task configs (pick, dynamic_pick, light2)
-  model/                        # Algorithm configs
-    expo_ft_pi_config.py        #   EXPOLearner
-    dagger_pi_config.py         #   BCLearner
-    realtime_expo_ft_pi_config.py  # RealTimeEXPOFTLearner (Real-Time EXPO-FT: real-time chunking + filtered backup)
-    rtc_pi_config.py            #   RTCLearner (prefix-conditioned BC / RTC-SFT base policy)
-
-expo_ft/
-  agents/
-    alg/                        # RL algorithms (Real-Time EXPO-FT, EXPO-FT, RTC-SFT, BC, base agent)
-    vla/                        # VLA wrappers (pi0.5 integration)
-  data/                         # Replay buffer, dataset loading, batch processor
-  env/                          # Server-side env utilities (WebSocket client, dataset loading)
-  networks/                     # Neural network components (encoders, critics, MLP)
-  distributions/                # Action distributions (tanh normal)
-  utils/                        # Logging, training utilities, augmentation, control-loop helpers (loop_utils.py)
-
-scripts/                        # Shell scripts for launching experiments
-  convert_droid_data_to_lerobot.py
-  dynamic_pick/                 # Real-Time EXPO-FT example script set (dynamic pick task)
-  pick/                         # EXPO-FT example script set (pick task)
-```
-
-## Use your own algorithm & VLA
-
-You can plug in your own online fine-tuning algorithm by implementing it in `expo_ft/agents/alg`, following the learner API used by the existing agents such as `EXPOLearner`, `RealTimeEXPOFTLearner`, `RTCLearner` and `BCLearner`. Custom VLA backends can similarly be added in `expo_ft/agents/vla`, following the wrapper API used by the pi0.5 integration. After adding a new algorithm or VLA, expose it through the corresponding config in `configs/model/` so the training scripts can instantiate it.
-
-## Running Experiments with DROID + pi0.5
-
-### OpenPI Setup
-
-We use a [modified fork of OpenPI](https://github.com/pd-perry/openpi/tree/real-time-expo-ft) (`real-time-expo-ft` branch) with support for frozen encoder training (for efficient action sampling) and Cartesian action control for DROID, plus the prefix-inpainted sampling and per-token adaRMS conditioning Real-Time EXPO-FT's `--delay` relies on. It builds on the [EXPO-FT fork](https://github.com/pd-perry/openpi/tree/expo_ft). Cloned into `./expo_ft/agents/vla/openpi` and installed editable during the [server setup](#server-learner) step (see [Clone the forks](#clone-the-forks)). The same checkout provides the SFT pretraining scripts wrapped below.
-
-### DROID Setup
-
-We use a [fork of DROID](https://github.com/pd-perry/droid/tree/real-time-expo-ft) (`real-time-expo-ft` branch) for real-robot control, which adds the background camera-reading path needed to run the control loop at 30 Hz. Cloned into `./client/droid` and installed editable during the [client setup](#client-actor) step. For software, hardware setup and calibration, see the [DROID documentation](https://droid-dataset.github.io/droid/).
-
-Configure the hardware-specific values before running the client.
-
-**Client / laptop**
-
-- `client/droid/droid/misc/parameters.py`
-  - `nuc_ip`
-- `configs/task/real_base.py` and any per-task overrides, e.g. `configs/task/dynamic_pick.py`
-  - `side_camera_id`
-  - `wrist_camera_id`
-
-**NUC**
-
-- NUC DROID install: `droid/misc/parameters.py`
-  - `sudo_password`
-  - `robot_type`
-  - `robot_serial_number`
-- NUC DROID/Polymetis hardware config
-  - `robot_ip`
-
-### Training Setup
-
-1. **Environment class** -- Create an environment class for your task in `client/envs/droid_env.py`. We include our pick (`PickBlocksEnv`) and light-plug (`Light2Env`) environments as references; modify one to match your task's observation space, action space, and reset behavior. A task that only changes reset behaviour or success thresholds can reuse an existing class -- `dynamic_pick` runs on `PickBlocksEnv` with different constructor arguments.
-2. **Task config** -- Create a task config in `configs/task/` to specify task-specific parameters (bounds, reset joints, language instruction, etc.). See `configs/task/pick.py` for a standalone example and `configs/task/dynamic_pick.py` for one that inherits from another task config and overrides only what differs.
-3. **Success detector** -- Define a success detector for your task in `client/real_utils/detector.py` and register it in your environment class's `detect()` method.
-
-### Running the Experiment
-
-Two complete script sets ship with the repo: `scripts/dynamic_pick/` runs [Real-Time EXPO-FT](#running-real-time-expo-ft), and `scripts/pick/` runs [EXPO-FT](#running-expo-ft). The shared steps below are written with `scripts/dynamic_pick/` and `scripts/pick/` (or your own script directory) for Real-Time EXPO-FT and EXPO-FT.
-
-The data steps below are shared by both pipelines; after them, select one pipeline end to end based on which method you want to run. 
-
-> **Filesystem note:** The example scripts assume the client and server can see the same repo-relative paths. If they run on different filesystems, collect data on the client/robot machine, then copy or sync the collected `data/...` directory to the server/GPU machine before running conversion, norm stats, SFT, RL training, or evaluation. The `dataset_path`, OpenPI assets, SFT checkpoints, and RL checkpoints in the server scripts are server-local paths. The client only needs the robot environment code, task config, and network access to the learner; keep any task config or environment changes synced on both machines.
-
-#### Data collection
-
-Collect demonstration data using a spacemouse. The NUC must be running the DROID server before starting collection:
-
-```bash
-# On the NUC, from the DROID install root 
-python scripts/server/run_server.py
-```
-
-```bash
-# On the client / robot machine.
-bash scripts/dynamic_pick/collect_data.sh
-```
-
-Parameters to update in `collect_data.sh`:
-
-- `--save_root` -- output directory for collected episodes
-- `--num_episodes` -- number of demonstrations to collect
-- `--task_config` -- task config for the robot environment
-
-#### Data conversion
-
-Convert collected data to LeRobot format for pi0.5 finetuning:
-
-```bash
-# On the server / GPU machine.
-bash scripts/dynamic_pick/convert_data.sh
-```
-
-Parameters to update in `convert_data.sh`:
-
-- `MAX_EPISODES` -- max number of collected episodes to convert
-- `TASK_CONFIG` -- task config used to interpret the raw DROID data
-- `DATA_DIR` -- source directory containing successful demonstrations
-- `REPO_NAME` -- LeRobot dataset repo/id written into the converted dataset
-
-For a new task, copy one of the wired script directories (`scripts/pick/` or `scripts/dynamic_pick/`) and update the dataset paths, task config, checkpoint paths, and OpenPI asset IDs.
-
-#### Normalization statistics
-
-First time only for a new task. This is a thin wrapper around OpenPI's `expo_ft/agents/vla/openpi/scripts/compute_norm_stats.py`, so it requires the OpenPI checkout from [Clone the forks](#clone-the-forks). Run it from the repo root with the server `.venv` active.
-
-```bash
-# On the server / GPU machine.
-bash scripts/dynamic_pick/calculate_norm.sh
-```
-
-Parameters to update in `calculate_norm.sh`:
-
-- `REPO_ID` -- LeRobot dataset id from the conversion step
-
-> **Fixed-state tasks:** update the state and action standard deviations in
-> the OpenPI config after computing normalization stats. Use the q01/q99 values
-> and set the standard deviation to `1`.
-
-Both pipelines consume the same dataset and the same normalization assets from here on:
-
-| | [Pipeline: Real-Time EXPO-FT](#running-real-time-expo-ft) | [Pipeline: EXPO-FT](#running-expo-ft) |
+| 实验 | 固定什么、改变什么 | 主要判断依据 |
 | --- | --- | --- |
-| Base policy (SFT) | `offline_train.sh` -- `train_offline_rtc.py`, action-prefix conditioned | `finetune_droid.sh` -- OpenPI `train.py` |
-| Online learner | `RealTimeEXPOFTLearner` | `EXPOLearner` |
-| Inference | overlapped with chunk execution (`--delay`) | blocks at each replan boundary |
-| Example scripts | `scripts/dynamic_pick/` | `scripts/pick/` |
+| C2.1　动作选择 | 固定一个检查点，改执行时的选择方法 | [每 30 局整任务成功数](experiments/C_expo_base/C2_online_critic/results/summary.csv) |
+| C2.2　组件定位 | 固定其余参数，只换回指定评分或编辑组件 | [同期换件对照](experiments/C_expo_base/C2_online_critic/results/summary.csv) |
+| C2.3　分阶段检验 | 固定状态、动作对、接管策略，让不同检查点打分 | [同状态排序](experiments/C_expo_base/C2_online_critic/results/pairs.csv)、[后续回合预测](experiments/C_expo_base/C2_online_critic/results/future.csv)、[阶段汇总](experiments/C_expo_base/C2_online_critic/results/checkpoints.csv) |
+| C2.4　尝试改训练 | 对照冻结编码器、改选动作的 Q、改 TD 目标候选 | [干预与复测汇总](experiments/C_expo_base/C2_online_critic/results/summary.csv) |
 
+## C2.1　选最高分，能提高成功率吗？
 
-## Running EXPO-FT
+**目的与配置**　先区分生成动作与选择动作。短训练用训练种子 842，前 10 局预热，之后每 40 个环境步安排一次外层更新，到第 17 局共 32 次外层更新、640 次价值更新、32 次编辑器更新。冻结 VLA 的对照从预热到终点，直接执行首候选始终为 24/30，完整策略从 21/30 降到 1/30。
 
-The standard EXPO-FT ([arXiv 2605.25477](https://arxiv.org/abs/2605.25477)) pipeline does VLA supervised finetuning, then online RL with `EXPOLearner`. The policy plans a chunk and the robot waits for each new chunk to be denoised at the replan boundary. Complete example: `scripts/pick/`.
+**同模型换选法**　另取训练种子 842、32 次更新的检查点，每轮决策提出 8 套原始动作和 8 套编辑动作。固定权重和 20–49 号初态，只换选择方法。两列是同一模型的两套评估噪声，每格 30 局。
 
-### 1. Finetune pi0.5 (SFT)
+| 从 16 套动作里选一套 | 评估种子 42 | 评估种子 43 |
+| --- | ---: | ---: |
+| 训练后的 Q 择优 | 4 | 2 |
+| 随机选 | 14 | 13 |
+| 仅评分端换回预热编码器，再由 Q 选 | 15 | 20 |
 
-Pretrain the policy with supervised finetuning on the collected demonstrations. The script is a thin wrapper around OpenPI's `expo_ft/agents/vla/openpi/scripts/train.py`, so it requires the OpenPI checkout from [Clone the forks](#clone-the-forks). Run it from the repo root with the server `.venv` active.
+**首候选对照**　另一轮 180 局训练的终点重载后，保持完整随机数推进，强制首候选 8/30，只在 8 个原始候选中择优 3/30，加上 8 个编辑候选后为 11/30。仅换回初始 VLA，完整策略为 25/30。训练内原终测 7/30，与重载路径分开记录。
 
-```bash
-# On the server / GPU machine.
-bash scripts/pick/finetune_droid.sh
+**结论**　早期模型两次评估中，按 Q 选都落后于随机选。长训练终点评分效果还取决于 VLA 和编辑器能提供哪些候选。整局一旦选了不同的动作，后续状态也会分开。C2.3 用完全相同的现场单独检验排序。
+
+## C2.2　问题更可能出在评分头、视觉特征还是编辑器？
+
+**目的与配置**　把短训练终点的部分组件换回预热版本，其他参数保持不变，重新测完整 EXPO。下面两轮的原模型不同，每种设置各测 30 局。
+
+| 同期对照 | 原模型 | 只换第一项 | 只换第二项 | 两项都换 |
+| --- | ---: | ---: | ---: | ---: |
+| 第一轮，Q 头 / Critic 编码器 | 1 | 7 | 12 | 15 |
+| 第二轮，编辑端编码器 / 评分端编码器 | 0 | 0 | 14 | 10 |
+
+**结论**　只换评分端编码器已经能恢复部分成绩。应优先检查评分使用的视觉特征及其与 Q 头的配合。换件改变的是评估路径，训练时始终冻结编码器的效果需由 C2.4 单测。
+
+## C2.3　在线更新到哪个阶段，分数与真实执行更一致？
+
+**目的**　分别回答同一状态里两条动作谁更好，以及不同回合里谁更可能成功。前者直接关系到 C1 能否用 Q 筛选动作，后者检查绝对分数能否跨场景使用。
+
+**训练配置**　从混合 SFT 第 999 步出发，30 条示范，训练种子 42，关闭在线引导与事后语言重标注。180 局中前 10 局预热，之后每 40 个控制步安排一次更新，每次做 20 个批量为 65 的 TD 更新。VLA、编辑器、价值网络与温度同时学习。终点为 31,515 个控制步、743 次外层更新、14,860 次主 Critic 更新。每个检查点用当时的双相机编码器，固定取十个头中第 9、1 号分数的较小值。
+
+**同状态排序**　复用 C1.2 的 184 个状态，每个状态配对 3 次。先执行历史或替代五步，再由同一冻结 SFT 在配对噪声下接管。552 对中，437 对都成功、35 对都失败，剩余 80 对一成一败，才有明确胜者。下表按动作对计数，分差绝对值不超过 0.000001 时不计严格命中，决策保留原动作。
+
+| 外层更新 | 控制步 | 即时 Q 命中 /80 | 目标 Q 命中 /80 | 用目标 Q 替换，救回 / 丢失 | 相对保留原动作，净增 /552 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1,780 | 38 | 38 | 16 / 17 | −1 |
+| 130 | 7,000 | 35 | 40 | 17 / 16 | +1 |
+| 264 | 12,353 | 48 | 48 | 25 / 16 | +9 |
+| 398 | 17,738 | 51 | 54 | 31 / 16 | +15 |
+| 530 | 23,017 | 42 | 45 | 29 / 23 | +6 |
+| 662 | 28,272 | 46 | 47 | 29 / 21 | +8 |
+| 743 | 31,515 | 48 | 49 | 30 / 19 | +11 |
+| 另训，冻结 VLA | 30,551 | 45 | 48 | 29 / 20 | +9 |
+
+第 743 次的目标 Q 有 1 对近并列。若先在每个可判别状态内平均、近并列给半分，再对 67 个状态等权，第 398、743 次命中率分别为 66.4%、62.8%。两种口径分母不同。末行是 C1.4 使用的冻结参照，不能接在前七行之后画成同一条曲线。
+
+**跨回合预测**　取第 101–180 局，44 成、36 败。在首块和完成 100 步时对实际动作打分。只比较还未见过全部 80 局的前四个检查点。AUC 表示随机取一条成功和一条失败轨迹，成功那条分数更高的比例，平手计半，0.5 为随机水平。
+
+| 外层更新 | 目标 Q 首块 AUC | 目标 Q 百步后 AUC |
+| ---: | ---: | ---: |
+| 0 | 0.535 | 0.524 |
+| 130 | 0.396 | 0.560 |
+| 264 | 0.425 | 0.550 |
+| 398 | 0.338 | 0.560 |
+
+**结论**　局部排序有一定信号，跨局预测仍弱。用于复演的 27 条成功轨迹在第 264 次时已全部进入训练池。第 398 次是看完七个结果后选出的高点，不能据此规定启用时间。净增 15/552 是已知分支结果下的一次决策回算，不能当成重标注后 VLA 的成功率提升。末段两个网络的分数接近，也不足以确定目标 Q 更优。
+
+## C2.4　调整训练方法能否避免退化？
+
+**目的与配置**　沿用短训练的 32 次外层更新预算，每种条件评估 30 局。逐轮报告同期对照，训练时改动会连带改变后续采集数据。
+
+| 改动 | 同期结果 | 结论 |
+| --- | --- | --- |
+| 冻结编码器，再减少 VLA 更新 | 完整策略从 6 降到 2。固定编码器后，VLA 更新 32、16、0 次分别为 2、2、7 | 换回旧特征有帮助，始终冻结编码器仍会退化 |
+| 固定 VLA 和编码器，采集时改用预热 Q 选动作。Q 与编辑器继续学习 | 训练种子 842、942、1042，实时 Q 为 7、13、17，预热 Q 为 22、20、22 | 三个种子都改善，但依赖冻结条件 |
+| 允许 VLA 更新，保持编码器冻结，再做同一比较 | 842 为 2 → 12，942 为 13 → 11 | 两个种子方向不一致 |
+| 改下一状态 TD 目标候选，实际执行均为 8 原始 + 8 编辑 | A 用 1+8、B 用 1+1、C 关闭 Noise-Q 预筛并用 8+8。评估种子 42 的完整策略为 1、2、7，提前关屉为 24、23、17。换评估种子 842 后 B、C 为 1、4 | C 有改善迹象。A 重载，B/C 在训练进程内测，只有一个训练种子，候选数与预筛同时改变 |
+
+## 如何接回 C1，如何复核
+
+[C1](https://github.com/Jiang575800/rsi-expo-ft/tree/C1-v2.0#readme) 固定老师，换训练标签后单测 VLA。C2 先检查老师能否挑对动作。下一轮应预先固定检查点和接管策略，在未入训练池的新分支上比较即时 Q、目标 Q 和随机选择。再把通过检验的 Q 接到 C1，固定训练预算与候选池，比较保留原动作、独立于 Q 的替换和 Q 重标注。实时重标注对微调的净收益仍待测。[C5](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C5-v1.0) 的整机曲线包含编辑器等组件的共同变化，不能单独验证 Critic。
+
+```sh
+python3 -B experiments/snapshot.py --experiment C2 --export ../C2-export
+python3 -B ../C2-export/C2/analysis/verify.py
 ```
 
-Parameters to update in `finetune_droid.sh`:
+[复算脚本](experiments/C_expo_base/C2_online_critic/analysis/verify.py)只依赖 Python 3.12 标准库，从逐对分数、成败与后续回合数据重算 C2.3 的命中、近并列、救回、损失、等权率与 AUC。汇总表中第 530、662 次仅余 50、19 局后采集数据，未混入上面的 80 局对照。C2.1、C2.2、C2.4 保留历史配置与汇总数，缺少可独立重跑这些干预的完整原始启动器和模型。可查阅 V4 的[选动作和 Critic 更新实现](https://github.com/Jiang575800/rsi-expo-ft/blob/v4-base/expo_ft/agents/alg/expo_ft.py)。本包不含模型、回放图像、云端回执或正在开发的在线微调改动。
 
-- `DATA_ID` / `REPO_ID` -- dataset id used for the converted LeRobot data
-- `ASSETS_DIR` / `ASSET_ID` -- OpenPI normalization assets from the stats step
-
-The provided pick script runs about 4000 steps, which was sufficient for all tasks we tested.
-
-### 2. EXPO-FT finetuning
-
-After pretraining, finetune the policy with `EXPOLearner`. The server and client communicate over WebSocket: the client (rollout server) runs the environment, the server (learner) runs the RL training loop.
-
-**Start the DROID server on the NUC**:
-
-```bash
-# On the NUC, from the DROID install root (for example client/droid
-# in this checkout, or the NUC's standalone DROID checkout).
-python scripts/server/run_server.py
-```
-
-**Start the client** (on the robot machine):
-
-```bash
-# On the client / robot machine.
-bash scripts/pick/run_policy.sh
-```
-
-Parameters to update in `run_policy.sh`:
-
-- `SERVER_HOST` -- hostname or IP of the GPU training machine (required; the script exits if unset). Set it in the script or pass it inline: `SERVER_HOST=my-gpu-box bash scripts/dynamic_pick/run_policy.sh`. The client dials the learner directly, no SSH tunnel needed
-- `--port` -- learner port; keep aligned with the learner's `client_port`
-- `--config_task_path` -- task config for the rollout environment
-
-The learner listens on `client_host`/`client_port` (`0.0.0.0:8102` in the pick scripts) and waits for the client to connect, so either side can be started first. The robot machine only needs outbound access to that port; if it cannot reach the training machine directly, forward the port with `ssh -L 8102:localhost:8102 <training-machine>` on the robot machine and dial `localhost`.
-
-**Then start the server** (on the GPU training machine):
-
-```bash
-# On the server / GPU machine.
-bash scripts/pick/run_server.sh        # synchronous
-bash scripts/pick/run_server_async.sh  # asynchronous
-```
-
-<!-- What differs: `--config=configs/model/expo_ft_pi_config.py` (`EXPOLearner`), a `--config.pi05_weight_loader_path` pointing at the SFT checkpoint from step 1, and no `--delay` -- inference blocks at each replan boundary.  -->
-
-> **Async training:** Requires ≥ 2 GPUs (1 sampler + ≥ 1 updater). Use it when one episode takes a long time; otherwise synchronous training can yield better results.
-
-Key parameters to configure in `run_server.sh` and `run_server_async.sh`:
-
-- `dataset_path` -- path to the collected demonstration data
-- `num_data` -- max offline demo episodes to seed into the replay buffer (0 = all)
-- `config` -- config set to `configs/model/expo_ft_pi_config.py` (`EXPOLearner`)
-- `--config.pi05_weight_loader_path` -- the SFT checkpoint from step 1
-- `update_type` / `num_updates` -- for synchronous training, recommend: use episode updates with `env_steps / num_updates` close to 20-30
-- `step_interval` -- alternative to a fixed `num_updates`: one gradient update per this many collected transitions
-- `edit_scale` -- edit scale
-- `client_host` / `client_port` -- interface and port the learner listens on; `0.0.0.0` accepts the client from any machine
-
-
-> **Client recovery:** If the client hits an error or the robot gets stuck during online training, you can stop and restart only the client. The server waits for the policy/environment connection to recover, then continues training once the client is restarted.
-
-
-### 3. Evaluation
-
-Evaluate the trained policy. Start the DROID server and the client rollout server the same way as in [EXPO-FT finetuning](#2-expo-ft-finetuning), then launch evaluation from the server/GPU machine. All model parameters should match the training configuration.
-
-```bash
-# On the server / GPU machine.
-bash scripts/pick/eval_policy.sh
-```
-
-Parameters should match the corresponding `run_server.sh` or `run_server_async.sh` training settings.
-
-
-## Running Real-Time EXPO-FT
-
-At a high control frequency, a VLA forward pass may not fit inside one control step. Real-Time EXPO-FT trains `RealTimeEXPOFTLearner` instead, which
-
-- **performs slow VLA inference asynchronously** -- the next chunk is inferred on a background thread while the robot executes the last `--delay` actions of the current one, and it is inpainted on the executed action prefix so the two chunks join smoothly (RTC-SFT, [arXiv 2512.05964](https://arxiv.org/abs/2512.05964));
-- **transforms actions with a fast, reactive edit policy at execution** -- a fast, reactive edit policy takes in the latest observation at the time of exection and predict edits on the VLA action candidates. 
-
-`scripts/dynamic_pick/` is the complete example, on the dynamic pick task: pick up a cube that is dropped at a fresh position after every success. Its client and data steps mirror `scripts/pick/` -- the base policy, the control rate and the delay flags are what differ.
-
-### How the control loop works
-
-`AsyncChunkSampler` (`expo_ft/utils/loop_utils.py`) drives it, identically in the synchronous driver, the async driver and evaluation:
-
-1. once exactly `delay` actions remain in the plan, `sample_pre_cache` starts on a background thread from the *current* observation;
-2. the robot keeps executing those `delay` actions;
-3. at the replan boundary `sample_actions` finishes the chunk, conditioned on the executed prefix.
-
-`--delay=0` collapses this to a plain blocking `agent.sample_actions` at the boundary, i.e. same as [EXPO-FT](#running-expo-ft). If `replan_steps < delay`, more than one chunk would be in flight -- which the single-slot async path cannot represent -- so the sampler falls back to boundary-synchronous delayed inference reconstructed from the executed history (equivalent, just not overlapped). A human takeover discards the prefix and any in-flight inference.
-
-### Flags
-
-| flag | meaning |
-| --- | --- |
-| `--delay` | inference latency to hide, in env steps; `0 <= delay <= replan_steps`. Size it as `ceil(latency_ms * control_hz / 1000)`; the dynamic pick scripts use `5` at 30 Hz (~167 ms). |
-| `--replan_steps` | action-chunk execution horizon (default 8). Keep SFT, RL and eval aligned. |
-| `--sim_latency` | extra artificial inference latency in ms per `sample_actions` call; use it to charge a baseline the same latency budget. |
-| `--config.filter_N` / `filter_n_edit` / `filter_temperature` | seed pool scored per backup sample, edit count used in the backup (`<0` = reuse `n_edit_samples`), and seed-selection temperature (`0` = argmax over `Q_f`). |
-| `--config.filter_add_delayed_obs` | let `Q_f` also see the actor's delayed observation; only matters at `delay > 0`. |
-| `--config.p1_max_delay` | offline RTC-SFT only: prefix length is drawn `d ~ Unif{0..p1_max_delay}` per example (`-1` = `replan_steps`). |
-
-`--delay`, `--replan_steps` and `--sim_latency` exist on `train_pi_robo.py`, `train_pi_robo_async.py` and `eval_droid_policy.py` alike, and must match across the three.
-
-### 1. Finetune pi0.5 with action-prefix conditioning (RTC-SFT)
-
-This is where the two pipelines' pretraining differs. [EXPO-FT](#1-finetune-pi05-sft) runs OpenPI's `train.py`, which always denoises a chunk from pure noise. Here, `train_offline_rtc.py` (`RTCLearner`, `configs/model/rtc_pi_config.py`) trains the same pi0.5 LoRA on the same LeRobot dataset and normalization assets, but each example gets a **clean action prefix** of length `d ~ Unif{0..p1_max_delay}` and the flow-matching loss is applied only to the remaining postfix -- so the prefix-inpainted delayed inference used at deployment is in-distribution.
-
-```bash
-# On the server / GPU machine.
-bash scripts/dynamic_pick/offline_train.sh
-```
-
-Parameters to update in `offline_train.sh`:
-
-- `--dataset_path` / `--num_data` -- collected demonstrations and how many episodes to train on
-- `--config.p1_max_delay` -- max prefix length; keep it ≥ the `--delay` you plan to deploy (`-1` falls back to `replan_steps`)
-- `--config.freeze_pi05_encoder=False` -- offline SFT trains the encoder as well
-- `--config.pi05_assets_dir` / `--config.pi05_asset_id` -- normalization assets from the stats step
-- `--output_dir` / `--run_name` / `--max_steps` -- checkpoint location and length; the example runs 4000 steps, checkpointing every 2000
-
-The resulting checkpoint loads through the same `--config.pi05_weight_loader_path` flag, so nothing downstream needs to know which SFT produced it. The example script is a SLURM batch file (`#SBATCH` headers); drop them to run it directly.
-
-Online, the prefix length is *not* drawn at random: it is the deployed `--delay`, and `0` for the first chunk of an episode, so the BC term is trained on exactly the conditioning that runs on the robot.
-
-### 2. Online finetuning with hidden latency
-
-After RTC-SFT, finetune online with `RealTimeEXPOFTLearner`. The server and client communicate over WebSocket: the client (rollout server) runs the environment, the server (learner) runs the RL training loop.
-
-**Start the DROID server on the NUC**:
-
-```bash
-# On the NUC, from the DROID install root (for example client/droid
-# in this checkout, or the NUC's standalone DROID checkout).
-python scripts/server/run_server.py
-```
-
-**Start the client** (on the robot machine):
-
-```bash
-# On the client / robot machine.
-bash scripts/dynamic_pick/run_policy.sh
-```
-
-Parameters to update in `run_policy.sh`:
-
-- `SERVER_HOST` -- hostname or IP of the GPU training machine (required; the script exits if unset). Set it in the script or pass it inline: `SERVER_HOST=my-gpu-box bash scripts/dynamic_pick/run_policy.sh`. The client dials the learner directly, no SSH tunnel needed
-- `--port` -- learner port; keep aligned with the learner's `client_port`
-- `--config_task_path` -- task config for the rollout environment
-
-The learner listens on `client_host`/`client_port` (`0.0.0.0:8103` in the dynamic pick scripts) and waits for the client to connect, so either side can be started first. The robot machine only needs outbound access to that port; if it cannot reach the training machine directly, forward the port with `ssh -L 8103:localhost:8103 <training-machine>` on the robot machine and dial `localhost`.
-
-**Then start the server** (on the GPU training machine):
-
-```bash
-# On the server / GPU machine.
-bash scripts/dynamic_pick/run_server.sh        # synchronous
-bash scripts/dynamic_pick/run_server_async.sh  # asynchronous
-```
-
-> **Async training:** Requires ≥ 2 GPUs (1 sampler + ≥ 1 updater). Use it when one episode takes a long time; otherwise synchronous training can yield better results.
-
-Key parameters to configure in `run_server.sh` and `run_server_async.sh`:
-
-- `dataset_path` -- path to the collected demonstration data
-- `num_data` -- max offline demo episodes to seed into the replay buffer (0 = all)
-- `--delay` -- inference latency to hide, in env steps (see [Flags](#flags))
-- `--config.pi05_weight_loader_path` -- the RTC-SFT checkpoint from step 1
-- `update_type` / `num_updates` -- for synchronous training, recommend: use episode updates with `env_steps / num_updates` close to 20-30
-- `step_interval` -- alternative to a fixed `num_updates`: one gradient update per this many collected transitions
-- `edit_scale` -- edit scale
-- `client_host` / `client_port` -- interface and port the learner listens on; `0.0.0.0` accepts the client from any machine
-
-> **Client recovery:** If the client hits an error or the robot gets stuck during online training, you can stop and restart only the client. The server waits for the policy/environment connection to recover, then continues training once the client is restarted.
-
-### 3. Evaluation at the deployed delay
-
-```bash
-# On the server / GPU machine.
-bash scripts/dynamic_pick/eval_policy.sh
-```
-
-Use the same `--delay`, `--replan_steps`, model config and `filter_*` settings as training; `--checkpoint_dir` points at the run from step 2.
-
-
-## Citation
-
-<!-- TODO(release): fill in the author list and arXiv id below. -->
-
-```bibtex
-@misc{dong2026reinforcement,
-      title={Reinforcement Learning for Real-Time Vision-Language-Action Policies}, 
-      author={Perry Dong and Kuo-Han Hung and Dorsa Sadigh and Chelsea Finn},
-      year={2026},
-      eprint={2609.18207},
-      archivePrefix={arXiv},
-      primaryClass={cs.RO},
-      url={https://arxiv.org/abs/2609.18207}, 
-}
-```
-
-
-```bibtex
-@misc{dong2026expoft,
-      title={EXPO-FT: Sample-Efficient Reinforcement Learning Finetuning for Vision-Language-Action Models},
-      author={Perry Dong and Kuo-Han Hung and Tian Gao and Dorsa Sadigh and Chelsea Finn},
-      year={2026},
-      eprint={2605.25477},
-      archivePrefix={arXiv},
-      primaryClass={cs.RO},
-      url={https://arxiv.org/abs/2605.25477},
-}
-```
+[上游项目说明](docs/EXPO-FT.md)　[导出说明](experiments/README.md)

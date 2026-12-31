@@ -1,0 +1,19 @@
+{
+  "baseline": "f868e44d83d72338eaf7284c3b7171a10730455f",
+  "files": {
+    "C2/analysis/verify.py": "7414dedfbb05b961d6ab480b50638017b33618377b1903aceb36cb34bf71a937"
+  },
+  "storage": {
+    "C2/analysis/verify.py": "C_expo_base/C2_online_critic/analysis/verify.py"
+  },
+  "task5": {},
+  "packages": {
+    "C2": {
+      "path": "C_expo_base/C2_online_critic",
+      "tag": "C2-v2.0",
+      "sha256": "27941d2d91b324c84fbcbd6192aed11762d560c022980bd9e0af6ede27cfe2ad"
+    }
+  },
+  "task1": [],
+  "config_zip_sha256": null
+}
