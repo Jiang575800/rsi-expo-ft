@@ -1,0 +1,64 @@
+{
+  "seed": 0,
+  "devices": {
+    "0": [
+      29,
+      28
+    ],
+    "1": [
+      60,
+      79,
+      2
+    ]
+  },
+  "stops": {
+    "2": 16000,
+    "28": 18000,
+    "29": 60000,
+    "60": 34000,
+    "79": 20000
+  },
+  "eval_trials": 20,
+  "eval_interval": 2000,
+  "rotation": 5,
+  "tasks": {
+    "2": {
+      "name": "KITCHEN_SCENE10_put_the_black_bowl_in_the_top_drawer_of_the_cabinet",
+      "bddl": "ffca5a60db6d6fe14aedb8ec9d4fe75363d49f28b686c9d55acda312450cb19a",
+      "initial_states": "dde405ce3077f0ad0e503813a81296579702b00aeb8c8a1ec3ff9820a4010b28"
+    },
+    "28": {
+      "name": "KITCHEN_SCENE5_close_the_top_drawer_of_the_cabinet",
+      "bddl": "8a3a63e58724927992d314ce99b7308c4a80401d4f2bf832bbd6fb1b836b162f",
+      "initial_states": "b759e1144bb89dc713a9f4dec8aef3382f7d246e65c476355a1df61acf3b9bfd"
+    },
+    "29": {
+      "name": "KITCHEN_SCENE5_put_the_black_bowl_in_the_top_drawer_of_the_cabinet",
+      "bddl": "df10ccf402c0fdb47f50cf77c295e3014d5283504048c9da5089dd5af08f13ee",
+      "initial_states": "da8170456196b03420367a59387d8ff55ccf5d7c20c619806b4d220fc6a4d624"
+    },
+    "60": {
+      "name": "LIVING_ROOM_SCENE4_pick_up_the_black_bowl_on_the_left_and_put_it_in_the_tray",
+      "bddl": "55a2869f06068a66279aa4434c9d97907301e763b394dd20e49e03f216636396",
+      "initial_states": "abf552e67c4a95469daa9931ca06b28ba5743a5e4d31505ddc29835e956d09e2"
+    },
+    "79": {
+      "name": "STUDY_SCENE2_pick_up_the_book_and_place_it_in_the_left_compartment_of_the_caddy",
+      "bddl": "a09ebd472eab1cddf4050711d54789994ce0dbc58a11b03654b6699129093611",
+      "initial_states": "f1958161d13c96b872d00add6e7ce260e844e22b168a574fe734860a77d9e99d"
+    }
+  },
+  "runtime": {
+    "chex": "0.1.86",
+    "flax": "0.10.6",
+    "gym": "0.25.2",
+    "jax": "0.5.3",
+    "mujoco": "3.2.3",
+    "numpy": "1.26.4",
+    "optax": "0.1.5",
+    "orbax-checkpoint": "0.5.23",
+    "robosuite": "1.4.1",
+    "tensorflow-probability": "0.19.0",
+    "torch": "2.7.1"
+  }
+}
