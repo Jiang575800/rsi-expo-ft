@@ -15,9 +15,16 @@ python3 -B experiments/snapshot.py --export ../rsi-export
 
 在仓库根目录执行 `python3 -B experiments/snapshot.py --experiment C0 --export ../C0-export`，即可进入 `../C0-export/C0` 查看说明、运行 `python3 -B analysis/verify.py`。五任务训练和评估配置、曲线及论文读数见 [C0 版本](https://github.com/Jiang575800/rsi-expo-ft/tree/C0-v1.0#readme)。原始上游代码、模型、仿真环境及 GPU 仅在重新训练时需要。
 
-## C123 怎样选实验
+## C1 与 C2 分开导出
 
-[C123](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 同时包含 C1、C2、C3。用 `--experiment C123` 选择整组，用 `--experiment C1`、`--experiment C2` 或 `--experiment C3` 选择单项。共用代码只存一份。每项的结果表单独导出。C5 仍单独发布。
+[C1 VLA 微调](https://github.com/Jiang575800/rsi-expo-ft/tree/C1-v2.0#readme) 包含 C1.1 回放、C1.2 复演、C1.3 重标注、C1.4 筛选与加权。可单独指定任一子编号。[C2 在线 Q 与 Critic 优化](https://github.com/Jiang575800/rsi-expo-ft/tree/C2-v2.0#readme) 单独提供四项诊断、干预记录和检查点复算。按下载的版本运行对应的两行。C0 和 C5 各自独立。
+
+~~~sh
+python3 -B experiments/snapshot.py --experiment C1 --export ../C1-export
+python3 -B ../C1-export/C1.4/analysis/verify.py
+python3 -B experiments/snapshot.py --experiment C2 --export ../C2-export
+python3 -B ../C2-export/C2/analysis/verify.py
+~~~
 
 ## 源码如何对应运行目录
 
@@ -37,7 +44,7 @@ python3 -B experiments/snapshot.py --settings ../site.local.json --export ../rsi
 
 ## 在主分支检查合集
 
-第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条需要完整的主分支历史、`v4-base` 和七个研究版本标签。独立源码包使用本页开头的校验命令。
+第一条需 NumPy、Pillow，会在临时目录重建训练入口并运行离线测试。第二条需要完整的主分支历史、`v4-base` 和八个研究版本标签。独立源码包使用本页开头的校验命令。
 
 ```sh
 python3 -B experiments/check_offline.py

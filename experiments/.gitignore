@@ -38,7 +38,7 @@ pipeline/
 !**/回执/plan.json
 **/calls/
 
-# 仅允许已复核的版本摘要及 C0、C5 公开曲线。
+# 仅允许已复核的公开成败、评分、汇总表和曲线。
 !**/results/summary.csv
 !C_expo_base/C5_online_rl/results/训练与留出汇总.csv
 !C_expo_base/C5_online_rl/results/训练与评估.png
@@ -52,3 +52,7 @@ pipeline/
 !C_expo_base/C0_libero5/results/task60.png
 !C_expo_base/C0_libero5/results/task79.png
 !C_expo_base/C0_libero5/results/task2.png
+!C_expo_base/C1_vla/C1.4_weighting/results/trials.csv
+!C_expo_base/C2_online_critic/results/pairs.csv
+!C_expo_base/C2_online_critic/results/future.csv
+!C_expo_base/C2_online_critic/results/checkpoints.csv

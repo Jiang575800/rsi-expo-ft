@@ -1,8 +1,8 @@
 # FORCE 候选动作重标
 
-现归入 [C3](../C_expo_base/C3_q_relabel/README.md)。
+现归入 [C1.3](../C_expo_base/C1_vla/C1.3_q_relabel/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 动作重标 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 动作重标 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 23
 
@@ -18,10 +18,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`ftrain.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/ftrain.py) | 加载固定池并执行各组训练 |
-| [`fcandidate.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/fcandidate.py) | 生成和核验同状态候选 |
-| [`floss.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/floss.py) | 构造替换标签及逐动作损失 |
-| [`fbranch.py`](../C_expo_base/C3_q_relabel/train/23_FORCE/fbranch.py) | 在环境中比较候选动作分支 |
+| [`ftrain.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/23_FORCE/ftrain.py) | 加载固定池并执行各组训练 |
+| [`fcandidate.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/23_FORCE/fcandidate.py) | 生成和核验同状态候选 |
+| [`floss.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/23_FORCE/floss.py) | 构造替换标签及逐动作损失 |
+| [`fbranch.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/23_FORCE/fbranch.py) | 在环境中比较候选动作分支 |
 
 ## 备注与比较限制
 
@@ -39,13 +39,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 23 的完整 C3 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 23 的完整 C1.3 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C3
-python3 -B experiments/snapshot.py --experiment C3 --export ../C123-C3-export
+python3 -B experiments/snapshot.py --experiment C1.3
+python3 -B experiments/snapshot.py --experiment C1.3 --export ../C1.3-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

@@ -1,8 +1,8 @@
 # 单块五步跳过复演
 
-现归入 [C2](../C_expo_base/C2_action_quality/README.md)。
+现归入 [C1.2](../C_expo_base/C1_vla/C1.2_action_quality/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 开环复演 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 开环复演 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 19
 
@@ -19,9 +19,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`五步跳过复演.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/五步跳过复演.py) | 执行完整轨迹及独立跳步分支 |
-| [`复算动作暴露.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/复算动作暴露.py) | 统计受影响的监督位置 |
-| [`筛查优先级.py`](../C_expo_base/C2_action_quality/evaluation/19_开环复演/筛查优先级.py) | 生成同局对照候选 |
+| [`五步跳过复演.py`](../C_expo_base/C1_vla/C1.2_action_quality/evaluation/19_开环复演/五步跳过复演.py) | 执行完整轨迹及独立跳步分支 |
+| [`复算动作暴露.py`](../C_expo_base/C1_vla/C1.2_action_quality/evaluation/19_开环复演/复算动作暴露.py) | 统计受影响的监督位置 |
+| [`筛查优先级.py`](../C_expo_base/C1_vla/C1.2_action_quality/evaluation/19_开环复演/筛查优先级.py) | 生成同局对照候选 |
 
 ## 备注与比较限制
 
@@ -35,13 +35,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 19 的完整 C2 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 19 的完整 C1.2 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C2
-python3 -B experiments/snapshot.py --experiment C2 --export ../C123-C2-export
+python3 -B experiments/snapshot.py --experiment C1.2
+python3 -B experiments/snapshot.py --experiment C1.2 --export ../C1.2-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

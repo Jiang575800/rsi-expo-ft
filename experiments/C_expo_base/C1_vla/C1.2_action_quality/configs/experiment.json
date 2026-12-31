@@ -1,6 +1,6 @@
 {
-  "id": "C2",
-  "tag": "C123-v1.0",
+  "id": "C1.2",
+  "tag": "C1-v2.0",
   "title": "成功轨迹的局部动作质量",
   "role": "同状态动作验证",
   "finding": "184 个切点各配 3 次，原动作成功 476/552，替代动作成功 478/552。",
@@ -26,7 +26,7 @@
   ],
   "reports": {
     "results/summary.csv": "a484128a59df6df38106a51a879081cbda077e9e68d0bfd3d91ad59b79ca1185",
-    "README.md": "d8273a22ce8c3fc0f7d9a5864c2f6437d2b0e16586997aa501fbed9b73bed483"
+    "README.md": "a9b22c033036aea7741a105b726fc1eb0e525d160e0244311421514bb2e8d967"
   },
   "task1": false,
   "deploy": [

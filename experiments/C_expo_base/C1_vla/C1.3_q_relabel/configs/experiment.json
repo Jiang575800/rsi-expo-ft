@@ -1,6 +1,6 @@
 {
-  "id": "C3",
-  "tag": "C123-v1.0",
+  "id": "C1.3",
+  "tag": "C1-v2.0",
   "title": "Q 评分、动作筛选与动作重标注",
   "role": "动作监督对照",
   "finding": "任务 5 固定池中，Q 软蒸馏比随机替换多成功 3 和 4 局。任务 1 未复现同样收益。",
@@ -34,7 +34,7 @@
   ],
   "reports": {
     "results/summary.csv": "99e8552ef8f50ebf6068bc6090d292e4f86438878104666ca78a91d29aecb11c",
-    "README.md": "ef10768093b4dc02f0c1ec2aed49e3e870c8ec92156a0222f1975de8d0cd3dc0"
+    "README.md": "f0cd119a076918094304bdbf2e9bf1661936ed11f4a67bfc4e2b273a6fc0f715"
   },
   "task1": true,
   "deploy": [

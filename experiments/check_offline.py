@@ -60,6 +60,8 @@ def check_exports(parent):
         spec = snapshot.manifest(index, code)
         run(snapshot.ROOT, "snapshot.py", "--experiment", code,
             "--settings", str(settings), "--export", str(dest))
+        if code in ("C1.4", "C2"):
+            run(dest / code, "analysis/verify.py")
         if code == "C0":
             run(dest / code, "train/run.py", "plan")
             run(dest / code, "analysis/verify.py")

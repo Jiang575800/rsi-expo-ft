@@ -1,8 +1,8 @@
 # 成功轨迹的分段动作质量
 
-现归入 [C2](../C_expo_base/C2_action_quality/README.md)。
+现归入 [C1.2](../C_expo_base/C1_vla/C1.2_action_quality/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 分析 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 分析 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 18
 
@@ -18,8 +18,8 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`分段复算.py`](../C_expo_base/C2_action_quality/analysis/18_动作分段/分段复算.py) | 划分运动阶段并检查阈值敏感性 |
-| [`复演布丁位置.py`](../C_expo_base/C2_action_quality/analysis/18_动作分段/复演布丁位置.py) | 提取逐步位姿和夹爪观测 |
+| [`分段复算.py`](../C_expo_base/C1_vla/C1.2_action_quality/analysis/18_动作分段/分段复算.py) | 划分运动阶段并检查阈值敏感性 |
+| [`复演布丁位置.py`](../C_expo_base/C1_vla/C1.2_action_quality/analysis/18_动作分段/复演布丁位置.py) | 提取逐步位姿和夹爪观测 |
 
 ## 备注与比较限制
 
@@ -33,13 +33,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 18 的完整 C2 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 18 的完整 C1.2 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C2
-python3 -B experiments/snapshot.py --experiment C2 --export ../C123-C2-export
+python3 -B experiments/snapshot.py --experiment C1.2
+python3 -B experiments/snapshot.py --experiment C1.2 --export ../C1.2-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

@@ -195,7 +195,11 @@ def export(dest, index, files, config):
         spec = manifest(index, key)
         folder = ROOT / item["path"]
         if spec.get("portable"):
+            # 可离线复算的实验也可能复用历史训练脚本。后者由下方的部署清单还原。
+            deployed = {index["task5"][path] for path in spec["deploy"]}
             for name in spec["sources"]:
+                if name in deployed:
+                    continue
                 check(name.startswith(key + "/"), f"独立导出路径错误 {name}")
                 save(name, files[name])
             save(key + "/configs/experiment.json", (folder / "configs/experiment.json").read_bytes())

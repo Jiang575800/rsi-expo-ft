@@ -1,0 +1,115 @@
+{
+  "id": "C2",
+  "tag": "C2-v2.0",
+  "title": "在线 Q 与 Critic 优化",
+  "role": "评分诊断与训练对照",
+  "finding": "同状态下，目标 Q 在第 398 和 743 次更新时分别严格命中 54/80、49/80。实时重标注后的 VLA 收益仍待验证。",
+  "baseline": "f868e44d83d72338eaf7284c3b7171a10730455f",
+  "legacy": [],
+  "source_dependencies": [],
+  "entrypoints": [
+    "C2/analysis/verify.py"
+  ],
+  "reports": {
+    "README.md": "18525ac99fd00898280d6cbf1c62f33293ff830b90bb4c74e059f284c3b866e1",
+    "results/checkpoints.csv": "34d31dcb5e132fa2c901a9df635b48139ef42fb6c36072090d91f8947a173e42",
+    "results/future.csv": "e000c1815845aed524e0c70905a12e1eec03b783e0871cb05516c499821c5661",
+    "results/pairs.csv": "7ce2a5363ecd44bafa668fadf977bd69579479a34073132496784780acc43ebe",
+    "results/summary.csv": "1ed0fdcf7ef6c034943d2f36aed796f6db64924cb39e3b30da39c17b54d5524a"
+  },
+  "portable": true,
+  "task1": false,
+  "deploy": [],
+  "sources": [
+    "C2/analysis/verify.py"
+  ],
+  "protocol": {
+    "task": 5,
+    "horizon": 200,
+    "C2.1": {
+      "train_seed": 842,
+      "eval_seeds": [
+        42,
+        43
+      ],
+      "initial_states": [
+        20,
+        49
+      ],
+      "base_candidates": 8,
+      "edited_candidates": 8,
+      "updates": 32
+    },
+    "C2.2": {
+      "replace": [
+        "Q 头",
+        "Critic 编码器",
+        "编辑端编码器",
+        "评分端编码器"
+      ],
+      "evaluations_per_arm": 30
+    },
+    "C2.3": {
+      "train_seed": 42,
+      "episodes": 180,
+      "warmup": 10,
+      "demos": 30,
+      "sft_step": 999,
+      "batch": 65,
+      "steps_per_update": 40,
+      "td_batches": 20,
+      "outer_updates": [
+        0,
+        130,
+        264,
+        398,
+        530,
+        662,
+        743
+      ],
+      "heads_min": [
+        9,
+        1
+      ],
+      "epsilon": 1e-06,
+      "states": 184,
+      "repetitions": 3,
+      "action_steps": 5,
+      "future_episodes": [
+        101,
+        180
+      ],
+      "frozen_reference_step": 30551
+    },
+    "C2.4": {
+      "outer_updates": 32,
+      "prewarm_q_seeds": [
+        842,
+        942,
+        1042
+      ],
+      "td_candidates": [
+        [
+          1,
+          8
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "execution_candidates": [
+        8,
+        8
+      ],
+      "td_eval_seeds": [
+        42,
+        842
+      ]
+    }
+  }
+}

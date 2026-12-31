@@ -1,6 +1,6 @@
-# C1 成功回放能教好 VLA 吗？
+# C1.1 成功回放能教好 VLA 吗？
 
-[三个实验的关系](../C123.md)　[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
+[微调路线](../README.md)　[三条路线](https://github.com/Jiang575800/rsi-expo-ft#readme)　[下载 C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0)　[数据表](results/summary.csv)　[配置与源码清单](configs/experiment.json)
 
 **在任务 5 的固定回放实验里，混入机器人自己成功时的动作，三个训练种子的整局成绩都低于只学专家的对照。** 任务要求在 200 步内把布丁放进顶层抽屉并关好。仅把布丁放进去不算成功。
 
@@ -32,7 +32,7 @@
 
 ## 结论与下一步
 
-21 中只学专家合计成功 79/90，混合组为 48/90，相差 34.4 个百分点。重复种子复用了同一批布局，且加入在线窗口同时减少了专家示范，不能据此认定每段在线动作都有害。下一步可固定专家窗口及损失分母，只切换在线部分是否计入损失。C2 则直接检验某五步动作换掉后，机器人能否做得更好。
+21 中只学专家合计成功 79/90，混合组为 48/90，相差 34.4 个百分点。重复种子复用了同一批布局，且加入在线窗口同时减少了专家示范，不能据此认定每段在线动作都有害。下一步可固定专家窗口及损失分母，只切换在线部分是否计入损失。C1.2 则直接检验某五步动作换掉后，机器人能否做得更好。
 
 ## 从哪里读代码
 
@@ -49,10 +49,10 @@
 使用 Python 3.12。第一条只读检查，第二条在仓库外新建目录。两条命令都不会启动训练或调用教师。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C1
-python3 -B experiments/snapshot.py --experiment C1 --export ../C123-C1-export
+python3 -B experiments/snapshot.py --experiment C1.1
+python3 -B experiments/snapshot.py --experiment C1.1 --export ../C1.1-export
 ```
 
 **复现实验还需要**　历史回放、专家示范、初始权重与抽样清单。16 是数据来源审计，17 和 21 的数据组成与更新预算不同。
 
-按[导出与数据说明](../../README.md)在导出副本中运行。历史脚本按原路径查找依赖，直接移动或单独启动文件可能缺少相邻模块。旧版采用的实际参数以对应脚本为准。公开汇总可以复核表中数字，重新训练或逐局复演还需外部资产。
+按[导出与数据说明](../../../README.md)在导出副本中运行。历史脚本按原路径查找依赖，直接移动或单独启动文件可能缺少相邻模块。旧版采用的实际参数以对应脚本为准。公开汇总可以复核表中数字，重新训练或逐局复演还需外部资产。

@@ -1,8 +1,8 @@
 # 动作重标与 Q 软蒸馏复核
 
-现归入 [C3](../C_expo_base/C3_q_relabel/README.md)。
+现归入 [C1.3](../C_expo_base/C1_vla/C1.3_q_relabel/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 复核 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 复核 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 25
 
@@ -17,8 +17,8 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`relabel_check.py`](../C_expo_base/C3_q_relabel/analysis/25_软蒸馏/relabel_check.py) | 复算候选策略、训练输入和配对差值 |
-| [`test_relabel.py`](../C_expo_base/C3_q_relabel/analysis/25_软蒸馏/test_relabel.py) | 验证概率计算及抽样约束 |
+| [`relabel_check.py`](../C_expo_base/C1_vla/C1.3_q_relabel/analysis/25_软蒸馏/relabel_check.py) | 复算候选策略、训练输入和配对差值 |
+| [`test_relabel.py`](../C_expo_base/C1_vla/C1.3_q_relabel/analysis/25_软蒸馏/test_relabel.py) | 验证概率计算及抽样约束 |
 
 ## 备注与比较限制
 
@@ -32,13 +32,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 25 的完整 C3 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 25 的完整 C1.3 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C3
-python3 -B experiments/snapshot.py --experiment C3 --export ../C123-C3-export
+python3 -B experiments/snapshot.py --experiment C1.3
+python3 -B experiments/snapshot.py --experiment C1.3 --export ../C1.3-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

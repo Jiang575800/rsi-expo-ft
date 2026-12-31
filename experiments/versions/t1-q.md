@@ -1,8 +1,8 @@
 # 成功轨迹的 Q 引导动作重标
 
-[C3](../C_expo_base/C3_q_relabel/README.md) · 更换动作标签
+[C1.3](../C_expo_base/C1_vla/C1.3_q_relabel/README.md) · 更换动作标签
 
-任务 1 · 关屉后把黑碗放到柜顶 · 离线微调 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 1 · 关屉后把黑碗放到柜顶 · 离线微调 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 13
 
@@ -20,9 +20,9 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`engine.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/engine.py) | 加载训练后状态并执行离线微调 |
-| [`study.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/study.py) | 核验成功窗口并定义候选筛选规则 |
-| [`run1.py`](../C_expo_base/C3_q_relabel/train/13_任务1动作重标/bundle/run1.py) | 初始化独立离线分支 |
+| [`engine.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/13_任务1动作重标/bundle/engine.py) | 加载训练后状态并执行离线微调 |
+| [`study.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/13_任务1动作重标/bundle/study.py) | 核验成功窗口并定义候选筛选规则 |
+| [`run1.py`](../C_expo_base/C1_vla/C1.3_q_relabel/train/13_任务1动作重标/bundle/run1.py) | 初始化独立离线分支 |
 
 ## 备注与比较限制
 
@@ -38,13 +38,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 13 的完整 C3 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 13 的完整 C1.3 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C3
-python3 -B experiments/snapshot.py --experiment C3 --export ../C123-C3-export
+python3 -B experiments/snapshot.py --experiment C1.3
+python3 -B experiments/snapshot.py --experiment C1.3 --export ../C1.3-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

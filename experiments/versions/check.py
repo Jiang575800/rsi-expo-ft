@@ -71,6 +71,11 @@ def main():
         release_commits.add(commit)
         require(git("show", "-s", "--format=%P", commit).decode().strip() == base, tag)
         published = json.loads(git("show", f"{commit}:experiments/snapshot.json"))
+        # B2 和 C5 复用旧动作监督脚本，已发布的包内仍沿用拆分前的目录名。
+        if tag in ("B2-v1.0", "C5-v1.0"):
+            for name, path in expected["storage"].items():
+                expected["storage"][name] = path.replace(
+                    "C_expo_base/C1_vla/C1.3_q_relabel/", "C_expo_base/C3_q_relabel/")
         current = tree(commit)
         hashes = {}
         for name, digest in expected["files"].items():

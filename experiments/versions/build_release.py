@@ -95,5 +95,5 @@ def package(code):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("id", help="发布编号，例如 B1 或 C123")
+    cli.add_argument("id", help="发布编号，例如 C1 或 C2")
     package(cli.parse_args().id)

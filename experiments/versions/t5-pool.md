@@ -1,8 +1,8 @@
 # 固定回放池的采样分布对照
 
-现归入 [C1](../C_expo_base/C1_replay_bc/README.md)。
+现归入 [C1.1](../C_expo_base/C1_vla/C1.1_replay_bc/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 采样对照 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 采样对照 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 21
 
@@ -17,10 +17,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`controller.py`](../C_expo_base/C1_replay_bc/train/21_固定池/controller.py) | 调度固定池各训练组 |
-| [`plan.py`](../C_expo_base/C1_replay_bc/train/21_固定池/plan.py) | 分割轨迹并配平初态和动作阶段 |
-| [`fixed_bc.py`](../C_expo_base/C1_replay_bc/train/21_固定池/fixed_bc.py) | 按固定起点训练行为克隆策略 |
-| [`masked_bc.py`](../C_expo_base/C1_replay_bc/train/21_固定池/masked_bc.py) | 运行逐动作损失屏蔽对照 |
+| [`controller.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/21_固定池/controller.py) | 调度固定池各训练组 |
+| [`plan.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/21_固定池/plan.py) | 分割轨迹并配平初态和动作阶段 |
+| [`fixed_bc.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/21_固定池/fixed_bc.py) | 按固定起点训练行为克隆策略 |
+| [`masked_bc.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/21_固定池/masked_bc.py) | 运行逐动作损失屏蔽对照 |
 
 ## 备注与比较限制
 
@@ -35,13 +35,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 21 的完整 C1 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 21 的完整 C1.1 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C1
-python3 -B experiments/snapshot.py --experiment C1 --export ../C123-C1-export
+python3 -B experiments/snapshot.py --experiment C1.1
+python3 -B experiments/snapshot.py --experiment C1.1 --export ../C1.1-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

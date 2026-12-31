@@ -1,8 +1,8 @@
 # 固定回放的四组离线行为克隆
 
-现归入 [C1](../C_expo_base/C1_replay_bc/README.md)。
+现归入 [C1.1](../C_expo_base/C1_vla/C1.1_replay_bc/README.md)。
 
-任务 5 · 布丁入屉并关屉 · 离线训练 · [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) · [全部实验](README.md)
+任务 5 · 布丁入屉并关屉 · 离线训练 · [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) · [全部实验](README.md)
 
 [EXPO 基座](base.md) · 原编号 17
 
@@ -21,10 +21,10 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [`run_queue.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/run_queue.py) | 依次调度四组并汇总评测 |
-| [`protocol.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/protocol.py) | 校验批次长度和组间替换位置 |
-| [`offline_bc.py`](../C_expo_base/C1_replay_bc/train/17_四组离线BC/offline_bc.py) | 执行固定回放 LoRA 更新 |
-| [`复核.py`](../C_expo_base/C1_replay_bc/analysis/17_四组复核/复核.py) | 按初态复算阶段差异 |
+| [`run_queue.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/17_四组离线BC/run_queue.py) | 依次调度四组并汇总评测 |
+| [`protocol.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/17_四组离线BC/protocol.py) | 校验批次长度和组间替换位置 |
+| [`offline_bc.py`](../C_expo_base/C1_vla/C1.1_replay_bc/train/17_四组离线BC/offline_bc.py) | 执行固定回放 LoRA 更新 |
+| [`复核.py`](../C_expo_base/C1_vla/C1.1_replay_bc/analysis/17_四组复核/复核.py) | 按初态复算阶段差异 |
 
 ## 备注与比较限制
 
@@ -38,13 +38,13 @@
 
 ## 离线核验
 
-下载 [C123-v1.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C123-v1.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 17 的完整 C1 实验。
+下载 [C1-v2.0](https://github.com/Jiang575800/rsi-expo-ft/releases/tag/C1-v2.0) 的源码包，或使用主分支。下列命令核对并导出包含旧 17 的完整 C1.1 实验。
 
 使用 Python 3.12，导出目录需在仓库外且尚不存在。
 
 ```sh
-python3 -B experiments/snapshot.py --experiment C1
-python3 -B experiments/snapshot.py --experiment C1 --export ../C123-C1-export
+python3 -B experiments/snapshot.py --experiment C1.1
+python3 -B experiments/snapshot.py --experiment C1.1 --export ../C1.1-export
 ```
 
 命令不会启动训练。环境依赖和站点设置请看[导出说明](../README.md)。

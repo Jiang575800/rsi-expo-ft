@@ -178,7 +178,7 @@
         12
       ],
       "document": "t1-q.md",
-      "version": "C3"
+      "version": "C1.3"
     },
     {
       "number": 14,
@@ -225,7 +225,7 @@
       ],
       "reuses": [],
       "document": "t5-audit.md",
-      "version": "C1"
+      "version": "C1.1"
     },
     {
       "number": 17,
@@ -240,7 +240,7 @@
       ],
       "reuses": [],
       "document": "t5-bc.md",
-      "version": "C1"
+      "version": "C1.1"
     },
     {
       "number": 18,
@@ -253,7 +253,7 @@
       ],
       "reuses": [],
       "document": "t5-quality.md",
-      "version": "C2"
+      "version": "C1.2"
     },
     {
       "number": 19,
@@ -267,7 +267,7 @@
       ],
       "reuses": [],
       "document": "t5-skip.md",
-      "version": "C2"
+      "version": "C1.2"
     },
     {
       "number": 20,
@@ -282,7 +282,7 @@
       ],
       "reuses": [],
       "document": "t5-branch.md",
-      "version": "C2"
+      "version": "C1.2"
     },
     {
       "number": 21,
@@ -297,7 +297,7 @@
       ],
       "reuses": [],
       "document": "t5-pool.md",
-      "version": "C1"
+      "version": "C1.1"
     },
     {
       "number": 22,
@@ -314,7 +314,7 @@
         21
       ],
       "document": "t5-q.md",
-      "version": "C3"
+      "version": "C1.3"
     },
     {
       "number": 23,
@@ -331,7 +331,7 @@
         22
       ],
       "document": "t5-force.md",
-      "version": "C3"
+      "version": "C1.3"
     },
     {
       "number": 24,
@@ -359,7 +359,7 @@
       ],
       "reuses": [],
       "document": "t5-distill.md",
-      "version": "C3"
+      "version": "C1.3"
     },
     {
       "number": 26,
